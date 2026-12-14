@@ -78,6 +78,12 @@ Mit Recap only reads what the game already sent to your client. Nothing is reque
 
 Table layout, colours and HP bar are adapted from [Death Recap](https://github.com/Kouzukii/ffxiv-deathrecap) by Kouzukii (MIT). See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
+## Help and support
+
+Questions, bug reports and ideas are welcome on Discord: [join Vali's Plugins](https://discord.gg/kWYGk6ZT2t).
+
+The plugin is free and stays free. If you want to say thanks, you can [buy me a coffee on Ko-fi](https://ko-fi.com/valiice). A donation is only a thank-you and buys nothing extra.
+
 ## License & Copyright
 
 Copyright © 2026 Valiice
