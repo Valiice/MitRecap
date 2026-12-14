@@ -5,6 +5,7 @@
 [![GitHub License](https://img.shields.io/github/license/Valiice/MitRecap?style=flat-square&color=orange)](LICENSE.md)
 [![GitHub Issues](https://img.shields.io/github/issues/Valiice/MitRecap?style=flat-square)](https://github.com/Valiice/MitRecap/issues)
 [![Download Latest Zip](https://img.shields.io/badge/Download-Latest%20Zip-blue?style=flat-square)](https://github.com/Valiice/MitRecap/releases/latest/download/MitRecap.zip)
+[![Discord](https://img.shields.io/badge/Discord-Join-5865F2?style=flat-square&logo=discord&logoColor=white)](https://discord.gg/kWYGk6ZT2t)
 
 See what your party pressed, and what they left unpressed.
 
