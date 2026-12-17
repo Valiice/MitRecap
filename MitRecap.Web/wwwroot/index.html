@@ -21,8 +21,7 @@
         <a href="." class="reload">Reload</a>
     </div>
     <script>
-        // The plugin's browser button puts the whole share code after the #. It is taken out of the address so it does not stay in the history.
-        // A short link stays, so it can be copied from the address bar.
+        // A full share code holds player names, so it is kept out of the browser history.
         const linkedCode = location.hash.slice(1);
         if (!/^[A-Za-z0-9_-]{22}$/.test(linkedCode)) {
             history.replaceState(null, "", location.pathname);
@@ -30,10 +29,8 @@
 
         window.takeLinkedCode = () => linkedCode;
 
-        // Opening another link in the same tab only changes the #, which does not reload the page by itself.
         window.addEventListener("hashchange", () => location.reload());
 
-        // A short link holds only a key. The duty is fetched encrypted and opened here, so the server never sees it.
         const shareApi = "https://mitrecap-api.valiice.workers.dev/v1/";
         const fromBase64Url = text => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/") + "==".slice(0, (4 - text.length % 4) % 4)), c => c.charCodeAt(0));
         const toBase64 = bytes => {
@@ -58,6 +55,12 @@
 
                     const aes = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]);
                     const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: new Uint8Array(12) }, aes, await response.arrayBuffer());
+                    // Anyone with a link can re-upload a forged duty under it after it expires; only the real duty hashes to its key.
+                    const check = new Uint8Array(await crypto.subtle.digest("SHA-256", plain)).subarray(0, 16);
+                    if (!check.every((b, i) => b === raw[i])) {
+                        return null;
+                    }
+
                     return "MITRECAP2:" + toBase64(new Uint8Array(plain));
                 } catch {
                     return null;
@@ -65,7 +68,6 @@
             },
         };
 
-        // The last duties opened, kept in this browser only. The key is prefixed in case the site shares its origin with others.
         const recentKey = "mitrecap.recent";
         const readRecent = () => JSON.parse(localStorage.getItem(recentKey) ?? "[]");
         window.recent = {
@@ -75,7 +77,6 @@
             add(label, code) {
                 const all = [{ label, code }, ...readRecent().filter(r => r.code !== code)].slice(0, 10);
 
-                // Storage is a few MB, so the oldest are dropped until the rest fits.
                 for (; all.length > 0; all.pop()) {
                     try {
                         localStorage.setItem(recentKey, JSON.stringify(all));
