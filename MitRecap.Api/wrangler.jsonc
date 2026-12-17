@@ -3,7 +3,8 @@
   "main": "src/index.js",
   "compatibility_date": "2026-11-01",
   "workers_dev": true,
-  "observability": { "enabled": false },
+  "observability": { "enabled": true },
+  "triggers": { "crons": ["0 3 * * *"] },
   "vars": {
     "VIEWER_ORIGIN": "https://mitrecap.valiice.workers.dev"
   },
