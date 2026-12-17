@@ -1,5 +1,6 @@
 using MitRecap.Core;
 using Xunit;
+using static MitRecap.Tests.TestData;
 
 namespace MitRecap.Tests;
 
@@ -8,9 +9,9 @@ public class ShareLinkTests
     private static string Code()
     {
         var log = new RecapLog { DutyName = "Some Duty" };
-        log.StartSession(new DateTime(2026, 1, 1, 20, 0, 0));
+        log.StartSession(Start);
         log.Touch(1, "Tank Name", "WAR", 21, JobRole.Tank, 90);
-        return RecapShare.Encode(log, new GameData([], [], [], [], []));
+        return RecapShare.Encode(log, NoGame);
     }
 
     [Fact]
@@ -51,6 +52,20 @@ public class ShareLinkTests
 
         Assert.DoesNotContain("Tank Name", System.Text.Encoding.Latin1.GetString(link.Box));
         Assert.Null(ShareLink.Seal("not a code"));
+    }
+
+    [Fact]
+    public void AForgedDutyUnderSomeoneElsesKeyIsRefused()
+    {
+        var real = ShareLink.Seal(Code())!;
+        var forged = RecapShare.Unpack(RecapShare.Encode(new RecapLog { DutyName = "Fake" }, NoGame))!;
+        var box = new byte[forged.Length + 16];
+        using (var aes = new System.Security.Cryptography.AesGcm(System.Buffers.Text.Base64Url.DecodeFromChars(real.Key), 16))
+        {
+            aes.Encrypt(new byte[12], forged, box.AsSpan(0, forged.Length), box.AsSpan(forged.Length));
+        }
+
+        Assert.Null(ShareLink.Open(box, real.Key));
     }
 
     [Theory]

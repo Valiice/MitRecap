@@ -1,14 +1,11 @@
 using MitRecap.Core;
 using Xunit;
+using static MitRecap.Tests.TestData;
 
 namespace MitRecap.Tests;
 
 public class CooldownsTests
 {
-    private static readonly DateTime Start = new(2026, 1, 1, 20, 0, 0);
-
-    private static DateTime At(double seconds) => Start.AddSeconds(seconds);
-
     [Fact]
     public void UnusedListsWhatWasReadyAndNotPressed()
     {
@@ -17,8 +14,7 @@ public class CooldownsTests
         var c = new Cooldown(30, new HashSet<uint> { 30 }, TimeSpan.FromSeconds(60), 2);
         Cooldown[] all = [a, b, c];
 
-        var log = new RecapLog();
-        log.StartSession(Start);
+        var log = StartedLog();
         log.CombatStarted(At(10));
         log.AddAction(At(15), 1, 10, [], []);
         log.AddAction(At(20), 1, 21, [], []);
@@ -51,8 +47,7 @@ public class CooldownsTests
     {
         Cooldown[] all = [new Cooldown(10, new HashSet<uint> { 10 }, TimeSpan.FromSeconds(120), 1)];
 
-        var log = new RecapLog();
-        log.StartSession(Start);
+        var log = StartedLog();
         log.CombatStarted(At(10));
         log.AddAction(At(15), 1, 10, [], []);
         log.CombatEnded(At(40));
@@ -72,8 +67,7 @@ public class CooldownsTests
     {
         Cooldown[] all = [new Cooldown(10, new HashSet<uint> { 10 }, TimeSpan.FromSeconds(120), 1, OnlyWhenAttacked: true)];
 
-        var log = new RecapLog();
-        log.StartSession(Start);
+        var log = StartedLog();
         log.CombatStarted(At(10));
         log.AddDamage(At(15), 1, "Mob", 7, 100, 1000, 1000, autoAttack: true);
         log.AddDamage(At(15), 2, "Mob", 8, 100, 1000, 1000);
@@ -90,8 +84,7 @@ public class CooldownsTests
     {
         Cooldown[] all = [new Cooldown(10, new HashSet<uint> { 10 }, TimeSpan.FromSeconds(90), 1)];
 
-        var log = new RecapLog();
-        log.StartSession(Start);
+        var log = StartedLog();
         log.CombatStarted(At(0));
         log.AddAction(At(100), 1, 10, [], []);
         log.CombatEnded(At(275));
@@ -107,8 +100,7 @@ public class CooldownsTests
     {
         Cooldown[] all = [new Cooldown(10, new HashSet<uint> { 10 }, TimeSpan.FromSeconds(90), 1, PerDutyOnly: true)];
 
-        var log = new RecapLog();
-        log.StartSession(Start);
+        var log = StartedLog();
         log.CombatStarted(At(0));
         log.CombatEnded(At(60));
         Assert.Equal(all, Cooldowns.Unused(log, 1, log.Pulls[0], all, default));
@@ -124,8 +116,7 @@ public class CooldownsTests
     {
         Cooldown[] all = [new Cooldown(10, new HashSet<uint> { 10 }, TimeSpan.FromSeconds(60), 2)];
 
-        var log = new RecapLog();
-        log.StartSession(Start);
+        var log = StartedLog();
         log.CombatStarted(At(10));
         log.AddAction(At(12), 1, 10, [], []);
         log.AddAction(At(14), 1, 10, [], []);

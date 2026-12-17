@@ -1,14 +1,11 @@
 using MitRecap.Core;
 using Xunit;
+using static MitRecap.Tests.TestData;
 
 namespace MitRecap.Tests;
 
 public class HistoryTests
 {
-    private static readonly DateTime Start = new(2026, 1, 1, 20, 0, 0);
-
-    private static DateTime At(double seconds) => Start.AddSeconds(seconds);
-
     [Fact]
     public void EachDutyGetsItsOwnLogAndOldOnesAreKept()
     {
@@ -29,5 +26,21 @@ public class HistoryTests
         }
 
         Assert.Equal(History.MaxLogs, history.Logs.Count);
+    }
+
+    [Fact]
+    public void RestoredDutiesGoBeforeTheCurrentOneAndCanBeRemoved()
+    {
+        var history = new History();
+        var saved = RecapShare.Decode(RecapShare.Encode(new History().StartNew(At(0)), NoGame))!;
+
+        history.Restore(saved);
+
+        Assert.False(saved.Imported);
+        Assert.Equal([saved, history.Current], history.Logs);
+
+        history.Remove(history.Current);
+        history.Remove(saved);
+        Assert.Equal([history.Current], history.Logs);
     }
 }

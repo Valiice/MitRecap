@@ -35,6 +35,8 @@ internal sealed class DutyTracker : IDisposable
 
     public event Action? SessionStarted;
 
+    public event Action<RecapLog>? SessionEnded;
+
     public static bool InDuty => Services.Condition[ConditionFlag.BoundByDuty];
 
     public IReadOnlyDictionary<uint, JobRole> Party => this.party;
@@ -72,6 +74,7 @@ internal sealed class DutyTracker : IDisposable
             case ConditionFlag.BoundByDuty:
                 this.Log.StopSession(DateTime.Now);
                 Diagnostics.Event($"duty ended: {this.Log.DutyName}, {this.Log.Events.Count} events, {this.Log.Pulls.Count} pulls, {this.Log.Wipes.Count} wipes");
+                this.SessionEnded?.Invoke(this.Log);
                 break;
             case ConditionFlag.InCombat:
                 if (value)

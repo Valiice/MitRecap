@@ -1,5 +1,6 @@
 using MitRecap.Core;
 using Xunit;
+using static MitRecap.Tests.TestData;
 
 namespace MitRecap.Tests;
 
@@ -8,11 +9,9 @@ public class RecapLogTests
     [Fact]
     public void APullAlreadyGoingIsKept()
     {
-        var start = new DateTime(2026, 1, 1, 20, 0, 0);
-        var log = new RecapLog();
-        log.StartSession(start);
-        log.CombatStarted(start.AddSeconds(5));
-        log.CombatStarted(start.AddSeconds(6));
+        var log = StartedLog();
+        log.CombatStarted(At(5));
+        log.CombatStarted(At(6));
 
         Assert.Single(log.Pulls);
         Assert.True(log.InCombat);
@@ -21,13 +20,11 @@ public class RecapLogTests
     [Fact]
     public void HitsLandingTogetherEachStartFromWhatTheLastOneLeft()
     {
-        var start = new DateTime(2026, 1, 1, 20, 0, 0);
-        var log = new RecapLog();
-        log.StartSession(start);
-        log.AddDamage(start.AddSeconds(10.0), 1, "Boss", 30, 2000, 5000, 5000);
-        log.AddDamage(start.AddSeconds(10.3), 1, "Boss", 30, 2000, 5000, 5000);
-        log.AddDamage(start.AddSeconds(10.5), 1, "Boss", 30, 2000, 5000, 5000);
-        log.AddDeath(start.AddSeconds(11), 1);
+        var log = StartedLog();
+        log.AddDamage(At(10.0), 1, "Boss", 30, 2000, 5000, 5000);
+        log.AddDamage(At(10.3), 1, "Boss", 30, 2000, 5000, 5000);
+        log.AddDamage(At(10.5), 1, "Boss", 30, 2000, 5000, 5000);
+        log.AddDeath(At(11), 1);
 
         Assert.Equal([5000u, 3000u, 1000u], Assert.Single(log.Events).LastHits.Select(h => h.HpBefore));
     }
@@ -35,12 +32,10 @@ public class RecapLogTests
     [Fact]
     public void AChangedHpReadingBetweenHitsIsTrusted()
     {
-        var start = new DateTime(2026, 1, 1, 20, 0, 0);
-        var log = new RecapLog();
-        log.StartSession(start);
-        log.AddDamage(start.AddSeconds(10.0), 1, "Boss", 30, 500, 1400, 2300);
-        log.AddDamage(start.AddSeconds(11.0), 1, "Boss", 30, 1200, 1900, 2300);
-        log.AddDeath(start.AddSeconds(12), 1);
+        var log = StartedLog();
+        log.AddDamage(At(10.0), 1, "Boss", 30, 500, 1400, 2300);
+        log.AddDamage(At(11.0), 1, "Boss", 30, 1200, 1900, 2300);
+        log.AddDeath(At(12), 1);
 
         // A heal landed in between, so the second hit did not start from 900.
         Assert.Equal([1400u, 1900u], Assert.Single(log.Events).LastHits.Select(h => h.HpBefore));
@@ -54,11 +49,9 @@ public class RecapLogTests
         Assert.Equal(700u, EnemyHit.Amount(EffectType.BlockedDamage, 700, 5000));
         Assert.Equal(5000u, EnemyHit.Amount((EffectType)0x33, 0, 5000));
 
-        var start = new DateTime(2026, 1, 1, 20, 0, 0);
-        var log = new RecapLog();
-        log.StartSession(start);
-        log.AddDamage(start.AddSeconds(10), 1, "Phlegethon", 50, EnemyHit.Amount(EffectType.InstantDeath, 0, 5000)!.Value, 5000, 6000);
-        log.AddDeath(start.AddSeconds(11), 1);
+        var log = StartedLog();
+        log.AddDamage(At(10), 1, "Phlegethon", 50, EnemyHit.Amount(EffectType.InstantDeath, 0, 5000)!.Value, 5000, 6000);
+        log.AddDeath(At(11), 1);
 
         var death = Assert.Single(log.Events);
         Assert.Equal(50u, death.KillingBlow?.ActionId);
@@ -68,12 +61,10 @@ public class RecapLogTests
     [Fact]
     public void AHitOnSomeoneAlreadyAtZeroIsNotTheKillingBlow()
     {
-        var start = new DateTime(2026, 1, 1, 20, 0, 0);
-        var log = new RecapLog();
-        log.StartSession(start);
-        log.AddDamage(start.AddSeconds(10.0), 1, "Goobbue", 40, 1400, 528, 6000);
-        log.AddDamage(start.AddSeconds(10.7), 1, "Goobbue", 7, 1158, 0, 6000);
-        log.AddDeath(start.AddSeconds(11), 1);
+        var log = StartedLog();
+        log.AddDamage(At(10.0), 1, "Goobbue", 40, 1400, 528, 6000);
+        log.AddDamage(At(10.7), 1, "Goobbue", 7, 1158, 0, 6000);
+        log.AddDeath(At(11), 1);
 
         var death = Assert.Single(log.Events);
         Assert.Equal(40u, death.KillingBlow?.ActionId);
@@ -83,23 +74,17 @@ public class RecapLogTests
     [Fact]
     public void LifeStealGoesToThePressThatGrantedIt()
     {
-        var start = new DateTime(2026, 1, 1, 20, 0, 0);
-        var log = new RecapLog();
-        log.StartSession(start);
-        log.AddAction(start.AddSeconds(5), 1, 40, [new TargetHit(1, "Tank", true, 900, 1000, 0, 0)], [735]);
+        var log = StartedLog();
+        log.AddAction(At(5), 1, 40, [new TargetHit(1, "Tank", true, 900, 1000, 0, 0)], [735]);
 
-        log.CreditHeal(start.AddSeconds(6), 1, 735, 0, 300, 100);
-        log.CreditHeal(start.AddSeconds(7), 1, 735, 0, 200, 0);
-        log.CreditHeal(start.AddSeconds(8), 2, 735, 0, 999, 0);
+        log.CreditHeal(At(6), 1, 735, 0, 300, 100);
+        log.CreditHeal(At(7), 1, 735, 0, 200, 0);
+        log.CreditHeal(At(8), 2, 735, 0, 999, 0);
 
         var press = Assert.Single(log.Events);
         Assert.Equal(500u, press.TotalHealed);
         Assert.Equal(100u, press.Overheal);
     }
-
-    private static readonly DateTime T0 = new(2026, 1, 1, 12, 0, 0);
-
-    private static DateTime At(double seconds) => T0.AddSeconds(seconds);
 
     private static TargetHit Hit(uint healed = 0) => new(1, "A", true, 100, 1000, 0, healed);
 
@@ -118,8 +103,7 @@ public class RecapLogTests
     [Fact]
     public void EventsAreAssignedToPullsAndTimedFromPullStart()
     {
-        var log = new RecapLog();
-        log.StartSession(T0);
+        var log = StartedLog();
         log.AddAction(At(5), 1, 10, [Hit()], []);
         log.CombatStarted(At(60));
         log.AddAction(At(72), 1, 11, [Hit()], []);
@@ -141,8 +125,7 @@ public class RecapLogTests
     [Fact]
     public void PressesShortlyBeforeAPullMoveIntoItWithNegativeTime()
     {
-        var log = new RecapLog();
-        log.StartSession(T0);
+        var log = StartedLog();
         log.CombatStarted(At(10));
         log.AddAction(At(20), 1, 10, [Hit()], []);
         log.CombatEnded(At(30));
@@ -158,8 +141,7 @@ public class RecapLogTests
     [Fact]
     public void MitigatedDamageIsCreditedToTheLatestMatchingPress()
     {
-        var log = new RecapLog();
-        log.StartSession(T0);
+        var log = StartedLog();
         log.AddAction(At(1), 1, 7531, [Hit()], [1191]);
         log.AddAction(At(2), 2, 7531, [Hit()], [1191]);
         log.AddAction(At(3), 1, 188, [], []);
@@ -178,8 +160,7 @@ public class RecapLogTests
     [Fact]
     public void DeathCarriesTheRecentHitsOfThatPlayerOnly()
     {
-        var log = new RecapLog();
-        log.StartSession(T0);
+        var log = StartedLog();
         log.AddDamage(At(1), 1, "Old", 1, 10, 900, 1000);
         for (uint i = 0; i < 6; i++)
         {
@@ -200,8 +181,7 @@ public class RecapLogTests
     [Fact]
     public void QueryFiltersByPlayerAndPull()
     {
-        var log = new RecapLog();
-        log.StartSession(T0);
+        var log = StartedLog();
         log.CombatStarted(At(1));
         log.AddAction(At(2), 1, 10, [Hit()], []);
         log.AddAction(At(3), 2, 11, [Hit()], []);
@@ -217,8 +197,7 @@ public class RecapLogTests
     [Fact]
     public void HealedIsSummedOverTargets()
     {
-        var log = new RecapLog();
-        log.StartSession(T0);
+        var log = StartedLog();
         log.AddAction(At(1), 1, 10, [Hit(300), Hit(200)], []);
         Assert.Equal(500u, log.Events[0].Healed);
     }
@@ -226,8 +205,7 @@ public class RecapLogTests
     [Fact]
     public void LogSurvivesStopAndIsWipedByTheNextSession()
     {
-        var log = new RecapLog();
-        log.StartSession(T0);
+        var log = StartedLog();
         log.Touch(1, "A", "WAR");
         log.Touch(1, "A", "PLD");
         log.CombatStarted(At(1));

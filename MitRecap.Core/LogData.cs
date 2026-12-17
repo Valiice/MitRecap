@@ -4,7 +4,6 @@ public sealed record LogData(DateTime Started, string DutyName, List<TimeSpan> W
 
 public sealed record PullData(int Number, TimeSpan Start, TimeSpan? End, uint[] AutoAttacked);
 
-// What a reader without the game files needs to show the log. Cooldowns are per player id.
 public sealed record GameData(
     Dictionary<uint, GameText> Actions,
     Dictionary<uint, GameText> Statuses,
