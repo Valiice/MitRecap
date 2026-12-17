@@ -24,14 +24,20 @@ jobs:
     steps:
       - name: Determine Version
         id: version
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            VERSION="${{ github.event.inputs.version }}"
-            TAG="v${{ github.event.inputs.version }}"
+            VERSION="$INPUT_VERSION"
+            TAG="v$INPUT_VERSION"
           else
-            VERSION="${{ github.ref_name }}"
-            VERSION="${VERSION#v}"
-            TAG="${{ github.ref_name }}"
+            VERSION="${GITHUB_REF_NAME#v}"
+            TAG="$GITHUB_REF_NAME"
+          fi
+          # Later steps paste these outputs into scripts, so only plain version numbers get through.
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+            echo "::error::Version must look like 1.2.3, got: $VERSION"
+            exit 1
           fi
           ASSEMBLY_VERSION="$VERSION"
           if [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -68,7 +74,6 @@ jobs:
       - name: Generate Changelog
         run: |
           TAG="${{ needs.prepare.outputs.tag_name }}"
-          # Notes come from the CHANGELOG.md section for this version, the same text the plugin shows in game.
           if [ -f CHANGELOG.md ]; then
             awk -v want="${{ needs.prepare.outputs.version }}" '
               function norm(v,  parts) { sub(/^v/, "", v); while (split(v, parts, ".") < 4) v = v ".0"; return v }
@@ -105,7 +110,7 @@ jobs:
           fi
 
       - name: Create Release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           name: ${{ needs.prepare.outputs.tag_name }}
           tag_name: ${{ needs.prepare.outputs.tag_name }}
