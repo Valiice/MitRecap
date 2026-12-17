@@ -4,6 +4,7 @@ using Dalamud.Interface;
 using Dalamud.Interface.Components;
 using Dalamud.Interface.ImGuiNotification;
 using Dalamud.Interface.Utility;
+using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.Windowing;
 using MitRecap.Core;
 
@@ -11,6 +12,10 @@ namespace MitRecap.Windows;
 
 internal sealed class RecapWindow : Window
 {
+    private const string Title = "MIT RECAP";
+    private static readonly Vector2 DefaultSize = new(800, 350);
+    private static readonly Vector2 MinimumSize = new(560, 240);
+
     private readonly History history;
     private readonly Configuration config;
     private readonly ActionCache actions = new();
@@ -19,22 +24,27 @@ internal sealed class RecapWindow : Window
     // Null follows the current duty.
     private RecapLog? viewed;
     private int? selectedPull;
-    private float supportButtonWidth;
+    private bool showSettings;
+    private List<HiddenAction> hidden = [];
+    private int hiddenCount = -1;
 
     public RecapWindow(History history, Configuration config)
-        : base("Mit Recap###MitRecap")
+        : base("Mit Recap###MitRecap", Theme.CardFlags & ~ImGuiWindowFlags.AlwaysAutoResize)
     {
         this.history = history;
         this.config = config;
         this.table = new RecapTable(config, this.actions);
+        this.Size = DefaultSize;
         this.SizeCondition = ImGuiCond.FirstUseEver;
-        this.Size = new Vector2(800, 350);
+        this.SizeConstraints = new WindowSizeConstraints { MinimumSize = MinimumSize, MaximumSize = new Vector2(float.MaxValue) };
     }
 
     // 0 shows everyone.
     public uint SelectedPlayer { get; set; }
 
     private RecapLog Log => this.viewed ?? this.history.Current;
+
+    public void ToggleSettings() => this.showSettings = !this.showSettings;
 
     public void ShowCurrent(uint playerId)
     {
@@ -43,8 +53,45 @@ internal sealed class RecapWindow : Window
         this.IsOpen = true;
     }
 
+    public override void PreDraw() => Theme.PushWindow();
+
+    public override void PostDraw() => Theme.PopWindow();
+
     public override void Draw()
     {
+        var open = this.IsOpen;
+        if (Theme.Header(Title, ref open, "Hide. /mitrecap brings it back.", this.config.ShowHeaderLinks))
+        {
+            this.ToggleSettings();
+        }
+
+        this.IsOpen = open;
+
+        using var body = ImRaii.Child("##body", Vector2.Zero);
+        if (!body)
+        {
+            return;
+        }
+
+        using var colors = Theme.ControlColors();
+        using var style = Theme.ControlStyle();
+        if (this.showSettings)
+        {
+            this.DrawSettings();
+            ImGui.Spacing();
+        }
+
+        if (!this.config.DiscordNoticeDismissed)
+        {
+            DiscordNotice.Draw(
+                this.config,
+                "We now have a Discord!",
+                "Help, ideas and release news for all of Vali's plugins.",
+                "Join",
+                ImGui.GetContentRegionAvail().X,
+                markNew: false);
+        }
+
         if (this.selectedPull > this.Log.Pulls.Count)
         {
             this.selectedPull = null;
@@ -115,19 +162,6 @@ internal sealed class RecapWindow : Window
         }
 
         ImGui.SameLine(0, 15);
-        if (ImGuiComponents.IconButton("hidden", FontAwesomeIcon.Filter))
-        {
-            ImGui.OpenPopup("mitrecap_hidden");
-        }
-
-        if (ImGui.IsItemHovered())
-        {
-            ImGui.SetTooltip("Hidden actions");
-        }
-
-        this.DrawHiddenPopup();
-
-        ImGui.SameLine(0, 15);
         this.DrawClearButton();
         ImGui.SameLine(0, 15);
         this.DrawDutyPicker();
@@ -135,23 +169,33 @@ internal sealed class RecapWindow : Window
         this.DrawCopyButton();
         ImGui.SameLine();
         this.DrawShareButtons();
-        ImGui.SameLine(Math.Max(ImGui.GetCursorPosX() + ImGui.GetStyle().ItemSpacing.X, ImGui.GetContentRegionMax().X - this.supportButtonWidth));
-        this.DrawSupportButton();
     }
 
-    private void DrawSupportButton()
+    private void DrawSettings()
     {
-        if (ImGuiComponents.IconButtonWithText(
-                FontAwesomeIcon.Coffee,
-                "Support",
-                new Vector4(1.0f, 0.35f, 0.35f, 0.9f),
-                new Vector4(1.0f, 0.25f, 0.25f, 1.0f),
-                new Vector4(1.0f, 0.35f, 0.35f, 0.75f)))
+        var trace = this.config.DebugTrace;
+        if (ImGui.Checkbox("Debug trace", ref trace))
         {
-            Dalamud.Utility.Util.OpenLink("https://ko-fi.com/valiice");
+            this.config.DebugTrace = Diagnostics.Enabled = trace;
+            this.config.Save();
+            Diagnostics.Event("trace enabled");
         }
 
-        this.supportButtonWidth = ImGui.GetItemRectSize().X;
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip($"Records what the plugin sees and decides, for troubleshooting.{Environment.NewLine}{Diagnostics.TracePath}");
+        }
+
+        var links = this.config.ShowHeaderLinks;
+        if (ImGui.Checkbox("Show Support and Discord buttons", ref links))
+        {
+            this.config.ShowHeaderLinks = links;
+            this.config.Save();
+        }
+
+        ImGui.Spacing();
+        this.DrawHiddenActions();
+        ImGui.Separator();
     }
 
     private void DrawClearButton()
@@ -275,6 +319,7 @@ internal sealed class RecapWindow : Window
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
+            Diagnostics.Error(e, "open in browser");
             Notify("Could not open the browser. Use the share button and paste the code on the site.", NotificationType.Error);
         }
     }
@@ -283,49 +328,51 @@ internal sealed class RecapWindow : Window
     {
         if (RecapShare.Decode(code) is not { } log)
         {
+            Diagnostics.Event($"import refused: {code.Length} chars on the clipboard");
             Notify("Your clipboard does not hold a share code this version of Mit Recap can read.", NotificationType.Error);
             return;
         }
 
         this.history.Import(log);
+        Diagnostics.Event($"imported {log.DutyName}: {log.Events.Count} events, {log.Players.Count} players");
         this.viewed = log;
         this.selectedPull = null;
         this.SelectedPlayer = 0;
     }
 
-    private void DrawHiddenPopup()
+    private void DrawHiddenActions()
     {
-        if (!ImGui.BeginPopup("mitrecap_hidden"))
+        ImGui.TextColored(Theme.Bright, "Hidden actions");
+        ImGui.TextColored(Theme.Muted, "Right-click an ability in the table to hide it.");
+
+        if (this.hiddenCount != this.config.HiddenActions.Count)
         {
-            return;
+            this.hiddenCount = this.config.HiddenActions.Count;
+            this.hidden = HiddenAction.Group(this.config.HiddenActions, this.actions.Get);
         }
 
-        ImGui.TextUnformatted("Hidden actions");
-        Ui.TextColored(Ui.ColorGrey, "Right-click an ability in the table to hide it.");
-        ImGui.Separator();
-
-        uint? show = null;
-        if (ImGui.BeginChild("hiddenlist", ImGuiHelpers.ScaledVector2(300, 250)))
+        HiddenAction? unhide = null;
+        using (var list = ImRaii.Child("hiddenlist", ImGuiHelpers.ScaledVector2(320, 200)))
         {
-            foreach (var id in this.config.HiddenActions.OrderBy(id => this.actions.Get(id).Name))
+            if (list)
             {
-                var (name, icon) = this.actions.Get(id);
-                if (ImGui.SmallButton($"Show##{id}"))
+                foreach (var action in this.hidden)
                 {
-                    show = id;
-                }
+                    if (ImGui.SmallButton($"Unhide##{action.Name}"))
+                    {
+                        unhide = action;
+                    }
 
-                ImGui.SameLine();
-                Ui.InlineIcon(icon);
-                ImGui.TextUnformatted(name);
+                    ImGui.SameLine();
+                    Ui.InlineIcon(action.Icon);
+                    ImGui.TextUnformatted(action.Name);
+                }
             }
         }
 
-        ImGui.EndChild();
-
-        if (show is { } shown)
+        if (unhide != null)
         {
-            this.config.HiddenActions.Remove(shown);
+            this.config.HiddenActions.ExceptWith(unhide.Ids);
             this.config.Save();
         }
 
@@ -333,9 +380,8 @@ internal sealed class RecapWindow : Window
         {
             this.config.HiddenActions = [.. Configuration.DefaultHidden];
             this.config.Save();
+            this.hiddenCount = -1;
         }
-
-        ImGui.EndPopup();
     }
 
     private void DrawPullList()

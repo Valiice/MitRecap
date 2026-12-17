@@ -68,6 +68,28 @@ jobs:
       - name: Generate Changelog
         run: |
           TAG="${{ needs.prepare.outputs.tag_name }}"
+          # Notes come from the CHANGELOG.md section for this version, the same text the plugin shows in game.
+          if [ -f CHANGELOG.md ]; then
+            awk -v want="${{ needs.prepare.outputs.version }}" '
+              function norm(v,  parts) { sub(/^v/, "", v); while (split(v, parts, ".") < 4) v = v ".0"; return v }
+              { sub(/\r$/, "") }
+              /^## / { if (found) exit; found = norm($2) == norm(want); next }
+              found && /^[[:space:]]*$/ { blanks++; next }
+              found { if (printed) while (blanks-- > 0) print ""; blanks = 0; print; printed = 1 }
+            ' CHANGELOG.md > changelog.txt
+          fi
+          if [ -s changelog.txt ]; then
+            exit 0
+          fi
+          echo "::warning::CHANGELOG.md has no section for $TAG, so the in-game changelog will not list this release."
+          # Release notes written into an annotated tag (git tag -a) win over commit subjects.
+          git fetch --force --tags --quiet
+          if [ "$(git cat-file -t "$TAG" 2>/dev/null)" = "tag" ]; then
+            git tag -l --format='%(contents)' "$TAG" | sed '/^-----BEGIN PGP SIGNATURE-----/,$d' > changelog.txt
+          fi
+          if [ -s changelog.txt ]; then
+            exit 0
+          fi
           REF=$(git rev-parse --verify "$TAG" 2>/dev/null || echo "HEAD")
           PREV_TAG=$(git describe --tags --abbrev=0 "$REF^" 2>/dev/null || true)
           if [ -z "$PREV_TAG" ]; then
@@ -99,7 +121,7 @@ jobs:
           PAT_TOKEN: ${{ secrets.PAT_TOKEN }}
         run: |
           if [ -z "$PAT_TOKEN" ]; then
-            echo "::notice::PAT_TOKEN not configured; skipping DalamudPluginRepo dispatch."
+            echo "::warning::PAT_TOKEN not configured; DalamudPluginRepo picks this release up on its next daily run."
             exit 0
           fi
           CHANGELOG=$(cat changelog.txt)
@@ -110,7 +132,7 @@ jobs:
             --arg repo "${{ github.repository }}" \
             --arg changelog "$CHANGELOG" \
             '{"event_type":"plugin-release","client_payload":{plugin:$plugin,version:$version,tag:$tag,repo:$repo,changelog:$changelog}}' \
-          | curl -X POST \
+          | curl --fail-with-body -sS -X POST \
             -H "Authorization: token $PAT_TOKEN" \
             -H "Accept: application/vnd.github+json" \
             https://api.github.com/repos/Valiice/DalamudPluginRepo/dispatches \
