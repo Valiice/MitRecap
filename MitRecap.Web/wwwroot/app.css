@@ -11,7 +11,6 @@
     --amber: #fab047;
     --red: #f56363;
     --blue: #7aadfa;
-    --green: #6bd48f;
     --discord: #5865f2;
     --action: #b8a8f0;
     --healed: #d1fa99;
@@ -32,6 +31,7 @@ body {
 }
 
 #app {
+    min-width: fit-content;
     max-width: 1320px;
     margin: 24px auto;
     background: var(--card);
@@ -90,13 +90,15 @@ button.primary:hover { filter: brightness(1.08); }
     margin-bottom: 8px;
 }
 .open textarea:focus { outline: 1px solid var(--amber); }
+.open h2 { margin-top: 32px; }
+.recent { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
 .error { color: var(--red); }
 .note, .grey { color: var(--muted); }
 .loading { padding: 40px; text-align: center; color: var(--muted); }
 
 .recap { display: flex; align-items: flex-start; gap: 16px; padding: 0 16px 16px; }
 .pulls { display: flex; flex-direction: column; gap: 4px; flex: 0 0 160px; position: sticky; top: 8px; max-height: calc(100vh - 16px); overflow-y: auto; }
-.pulls button { text-align: left; }
+.pulls button, .recent button { text-align: left; }
 
 table { border-collapse: collapse; flex: 1; min-width: 0; }
 th, td { padding: 3px 8px; text-align: left; vertical-align: middle; white-space: nowrap; }
@@ -113,10 +115,12 @@ th:last-child { width: 99%; }
 .healed { color: var(--healed); }
 .mitigated { color: var(--mitigated); }
 .died { color: var(--death); }
+.died + .ability { margin-left: 4px; }
 .tank { color: var(--tank); }
 .healer { color: var(--healer); }
 .dps { color: var(--dps); }
 .unpressed { margin-right: 12px; }
+.unpressed:not(:has(*)) { display: none; }
 .unpressed > span:first-child { margin-right: 6px; }
 .unpressed img + .grey { margin-right: 8px; }
 
@@ -129,8 +133,3 @@ th:last-child { width: 99%; }
 .hp span { position: absolute; right: 4px; top: 0; font-size: 12px; text-shadow: 0 0 2px #000, 0 0 3px #000, 0 1px 2px #000; }
 
 #blazor-error-ui { display: none; position: fixed; bottom: 0; left: 0; right: 0; padding: 8px 16px; background: #5a1e1e; }
-.died + .ability { margin-left: 4px; }
-.open h2 { margin-top: 32px; }
-.recent { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
-.recent button { text-align: left; }
-.unpressed:not(:has(*)) { display: none; }
