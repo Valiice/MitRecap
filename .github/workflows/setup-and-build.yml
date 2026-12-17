@@ -25,6 +25,7 @@ jobs:
         with:
           token: ${{ secrets.token || github.token }}
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Set up .NET
         uses: actions/setup-dotnet@v6
