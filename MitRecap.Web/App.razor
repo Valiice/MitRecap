@@ -1,27 +1,33 @@
 @inject IJSRuntime Js
 
 <header>
-    <h1>Mit Recap</h1>
+    <h1>MIT RECAP</h1>
     @if (log != null)
     {
         <span class="duty">@DutyName, @log.Started.ToString("yyyy-MM-dd HH:mm")</span>
-        <button @onclick="Copy">@(copied ? "Copied" : "Copy share code")</button>
+        <button @onclick="Copy">@(copied ? "Copied" : link != null ? "Copy link" : "Copy share code")</button>
         <button @onclick="Close">Open another</button>
     }
+    else
+    {
+        <span class="duty"></span>
+    }
+    <a class="button support" href="https://ko-fi.com/valiice" target="_blank" rel="noopener">Support</a>
+    <a class="button discord" href="https://discord.gg/kWYGk6ZT2t" target="_blank" rel="noopener">Discord</a>
 </header>
 
 @if (log == null)
 {
     <main class="open">
         <p>See which mitigations and heals a party pressed in a duty, pull by pull.</p>
-        <p>In the <a href="https://github.com/Valiice/MitRecap">Mit Recap</a> plugin, press the share button and paste the code here.</p>
-        <textarea @bind="code" placeholder="MITRECAP2:..." spellcheck="false"></textarea>
+        <p>In the <a href="https://github.com/Valiice/MitRecap">Mit Recap</a> plugin, press the share button and paste the link or code here.</p>
+        <textarea @bind="code" placeholder="https://... or MITRECAP2:..." spellcheck="false"></textarea>
         <button class="primary" @onclick="Open">Show recap</button>
         @if (error != null)
         {
             <p class="error">@error</p>
         }
-        <p class="note">The code is read in your browser. Nothing is uploaded.</p>
+        <p class="note">Duties are opened in your browser. A short link only stores an encrypted copy that the server cannot read.</p>
         @if (recent.Length > 0)
         {
             <h2>Recent</h2>
@@ -231,6 +237,7 @@ else
 
     private readonly List<TargetHit> hpTargets = [];
     private string code = "";
+    private string? link;
     private string? error;
     private RecapLog? log;
     private GameData game = NoGame;
@@ -284,6 +291,20 @@ else
 
     private async Task Open()
     {
+        link = null;
+        if (ShareLink.KeyFrom(code) is { } key)
+        {
+            var opened = await Js.InvokeAsync<string?>("shortLink.open", key);
+            if (opened == null)
+            {
+                error = "This link could not be opened. It may have expired, so ask for a new one.";
+                return;
+            }
+
+            link = await Js.InvokeAsync<string>("shortLink.url", key);
+            code = opened;
+        }
+
         var decoded = RecapShare.Decode(code);
         if (decoded?.Game == null)
         {
@@ -304,7 +325,7 @@ else
 
     private async Task Copy()
     {
-        await Js.InvokeVoidAsync("navigator.clipboard.writeText", code.Trim());
+        await Js.InvokeVoidAsync("navigator.clipboard.writeText", link ?? code.Trim());
         copied = true;
     }
 
@@ -312,6 +333,7 @@ else
     {
         copied = false;
         log = null;
+        link = null;
         code = "";
         recent = await Js.InvokeAsync<string[]>("recent.labels");
     }

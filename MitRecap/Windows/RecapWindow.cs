@@ -25,6 +25,8 @@ internal sealed class RecapWindow : Window
     private RecapLog? viewed;
     private int? selectedPull;
     private bool showSettings;
+    private Task<string?>? linkTask;
+    private Action<string?>? whenLinkDone;
     private List<HiddenAction> hidden = [];
     private int hiddenCount = -1;
 
@@ -66,6 +68,7 @@ internal sealed class RecapWindow : Window
         }
 
         this.IsOpen = open;
+        this.FinishLinkTask();
 
         using var body = ImRaii.Child("##body", Vector2.Zero);
         if (!body)
@@ -275,26 +278,31 @@ internal sealed class RecapWindow : Window
 
     private void DrawShareButtons()
     {
-        if (ImGuiComponents.IconButton("share", FontAwesomeIcon.ShareAlt))
+        using (ImRaii.Disabled(this.linkTask != null))
         {
-            ImGui.SetClipboardText(this.ShareCode());
-            Notify("Share code copied.", NotificationType.Success);
+            if (ImGuiComponents.IconButton("share", FontAwesomeIcon.ShareAlt))
+            {
+                this.Share();
+            }
+
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            {
+                ImGui.SetTooltip(
+                    "Copy a short link to this duty, to open in a browser or import in Mit Recap.\n" +
+                    "This uploads an encrypted copy that only people with the link can open. Links expire after 90 days.\n" +
+                    "If the upload fails, the full share code is copied instead.");
+            }
+
+            ImGui.SameLine();
+            if (ImGuiComponents.IconButton("import", FontAwesomeIcon.FileImport))
+            {
+                this.ImportClipboard();
+            }
         }
 
-        if (ImGui.IsItemHovered())
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
-            ImGui.SetTooltip("Copy a share code for this duty.\nSomeone else can import it in Mit Recap, or paste it at " + BrowserView.Site);
-        }
-
-        ImGui.SameLine();
-        if (ImGuiComponents.IconButton("import", FontAwesomeIcon.FileImport))
-        {
-            this.Import(ImGui.GetClipboardText() ?? "");
-        }
-
-        if (ImGui.IsItemHovered())
-        {
-            ImGui.SetTooltip("Import a share code from your clipboard.");
+            ImGui.SetTooltip("Import a share link or code from your clipboard.");
         }
 
         ImGui.SameLine();
@@ -307,6 +315,68 @@ internal sealed class RecapWindow : Window
         {
             ImGui.SetTooltip("Open this duty in your browser.");
         }
+    }
+
+    public void Share()
+    {
+        var code = this.ShareCode();
+        this.StartLinkTask(() => ShareClient.Upload(code), link =>
+        {
+            ImGui.SetClipboardText(link ?? code);
+            if (link != null)
+            {
+                Notify("Short link copied.", NotificationType.Success);
+            }
+            else
+            {
+                Notify("Could not make a short link, so the full share code was copied instead.", NotificationType.Warning);
+            }
+        });
+    }
+
+    public void ImportClipboard()
+    {
+        var text = ImGui.GetClipboardText() ?? "";
+        if (ShareLink.KeyFrom(text) is not { } key)
+        {
+            this.Import(text);
+            return;
+        }
+
+        this.StartLinkTask(() => ShareClient.Download(key), code =>
+        {
+            if (code != null)
+            {
+                this.Import(code);
+            }
+            else
+            {
+                Notify("This link could not be opened. It may have expired, so ask for a new one.", NotificationType.Error);
+            }
+        });
+    }
+
+    private void StartLinkTask(Func<Task<string?>> work, Action<string?> done)
+    {
+        this.linkTask = Task.Run(work);
+        this.whenLinkDone = done;
+    }
+
+    private void FinishLinkTask()
+    {
+        if (this.linkTask is not { IsCompleted: true } task || this.whenLinkDone is not { } done)
+        {
+            return;
+        }
+
+        if (task.Exception is { } e)
+        {
+            Diagnostics.Event($"short link failed: {e.GetBaseException().Message}");
+        }
+
+        this.linkTask = null;
+        this.whenLinkDone = null;
+        done(task.IsCompletedSuccessfully ? task.Result : null);
     }
 
     private string ShareCode() => RecapShare.Encode(this.Log, ShareGame.Build(this.Log, this.actions));

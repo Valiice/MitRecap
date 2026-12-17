@@ -6,3 +6,5 @@ docs/
 .superpowers/
 .claude/
 images/
+.wrangler/
+node_modules/

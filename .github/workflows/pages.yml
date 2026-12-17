@@ -1,11 +1,10 @@
-name: Deploy Site
+name: Forward Old Site
 
+# Older plugin builds open valiice.github.io/MitRecap/, so it stays up as a page that forwards to the new site with the # kept.
 on:
   push:
     branches: [ "master" ]
     paths:
-      - 'MitRecap.Web/**'
-      - 'MitRecap.Core/**'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
@@ -25,25 +24,22 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v7
-
-      - name: Set up .NET
-        uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: 10.0.x
-
-      - name: Publish Site
-        run: dotnet publish MitRecap.Web/MitRecap.Web.csproj --configuration Release --output site
-
-      # The site is served from /MitRecap/, not from the root of the domain.
-      - name: Set Base Path
-        run: sed -i 's#<base href="/" />#<base href="/${{ github.event.repository.name }}/" />#' site/wwwroot/index.html
+      - name: Write Forwarding Page
+        run: |
+          mkdir site
+          cat > site/index.html <<'HTML'
+          <!DOCTYPE html>
+          <meta charset="utf-8">
+          <title>Mit Recap has moved</title>
+          <script>location.replace("https://mitrecap.valiice.workers.dev/" + location.hash);</script>
+          <p>Mit Recap has moved to <a href="https://mitrecap.valiice.workers.dev/">mitrecap.valiice.workers.dev</a>.</p>
+          HTML
+          cp site/index.html site/404.html
 
       - name: Upload Site
         uses: actions/upload-pages-artifact@v4
         with:
-          path: site/wwwroot
+          path: site
 
       - name: Deploy to GitHub Pages
         id: deployment
