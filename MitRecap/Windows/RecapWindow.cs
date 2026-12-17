@@ -15,6 +15,7 @@ internal sealed class RecapWindow : Window
     private const string Title = "MIT RECAP";
     private static readonly Vector2 DefaultSize = new(800, 350);
     private static readonly Vector2 MinimumSize = new(560, 240);
+    private static readonly WindowSizeConstraints Resizable = new() { MinimumSize = MinimumSize, MaximumSize = new Vector2(float.MaxValue) };
 
     private readonly History history;
     private readonly Configuration config;
@@ -25,6 +26,9 @@ internal sealed class RecapWindow : Window
     private RecapLog? viewed;
     private int? selectedPull;
     private bool showSettings;
+    private bool collapsed;
+    private bool restoreSize;
+    private Vector2 expandedSize = DefaultSize;
     private Task<string?>? linkTask;
     private Action<string?>? whenLinkDone;
     private List<HiddenAction> hidden = [];
@@ -38,7 +42,7 @@ internal sealed class RecapWindow : Window
         this.table = new RecapTable(config, this.actions);
         this.Size = DefaultSize;
         this.SizeCondition = ImGuiCond.FirstUseEver;
-        this.SizeConstraints = new WindowSizeConstraints { MinimumSize = MinimumSize, MaximumSize = new Vector2(float.MaxValue) };
+        this.SizeConstraints = Resizable;
     }
 
     // 0 shows everyone.
@@ -55,7 +59,33 @@ internal sealed class RecapWindow : Window
         this.IsOpen = true;
     }
 
-    public override void PreDraw() => Theme.PushWindow();
+    public void ToggleCollapsed() => this.collapsed = !this.collapsed;
+
+    public override void PreDraw()
+    {
+        Theme.PushWindow();
+        if (this.collapsed)
+        {
+            var scale = ImGuiHelpers.GlobalScale;
+            this.Size = new Vector2(this.expandedSize.X, (ImGui.GetFrameHeight() / scale) + (ImGui.GetStyle().WindowPadding.Y * 2 / scale));
+            this.SizeCondition = ImGuiCond.Always;
+            this.SizeConstraints = null;
+            this.Flags |= ImGuiWindowFlags.NoResize;
+            this.restoreSize = true;
+        }
+        else if (this.restoreSize)
+        {
+            this.Size = this.expandedSize;
+            this.SizeConstraints = Resizable;
+            this.Flags &= ~ImGuiWindowFlags.NoResize;
+            this.restoreSize = false;
+        }
+        else
+        {
+            this.Size = DefaultSize;
+            this.SizeCondition = ImGuiCond.FirstUseEver;
+        }
+    }
 
     public override void PostDraw() => Theme.PopWindow();
 
@@ -69,6 +99,20 @@ internal sealed class RecapWindow : Window
 
         this.IsOpen = open;
         this.FinishLinkTask();
+
+        // The card has no title bar, so a double-click on the header row stands in for the stock collapse.
+        if (ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left) && ImGui.IsWindowHovered() && !ImGui.IsAnyItemHovered()
+            && ImGui.GetMousePos().Y < ImGui.GetCursorScreenPos().Y)
+        {
+            this.ToggleCollapsed();
+        }
+
+        if (this.collapsed)
+        {
+            return;
+        }
+
+        this.expandedSize = ImGui.GetWindowSize() / ImGuiHelpers.GlobalScale;
 
         using var body = ImRaii.Child("##body", Vector2.Zero);
         if (!body)
