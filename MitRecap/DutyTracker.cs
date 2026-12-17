@@ -59,6 +59,7 @@ internal sealed class DutyTracker : IDisposable
         this.nextPoll = default;
         this.history.StartNew(DateTime.Now);
         this.SessionStarted?.Invoke();
+        Diagnostics.Event($"duty started in territory {Services.ClientState.TerritoryType}");
     }
 
     private void OnConditionChange(ConditionFlag flag, bool value)
@@ -70,9 +71,15 @@ internal sealed class DutyTracker : IDisposable
                 break;
             case ConditionFlag.BoundByDuty:
                 this.Log.StopSession(DateTime.Now);
+                Diagnostics.Event($"duty ended: {this.Log.DutyName}, {this.Log.Events.Count} events, {this.Log.Pulls.Count} pulls, {this.Log.Wipes.Count} wipes");
                 break;
-            case ConditionFlag.InCombat when value:
-                this.Log.CombatStarted(DateTime.Now);
+            case ConditionFlag.InCombat:
+                if (value)
+                {
+                    this.Log.CombatStarted(DateTime.Now);
+                }
+
+                Diagnostics.Event($"in combat: {value}, party {this.party.Count}");
                 break;
         }
     }
@@ -110,7 +117,7 @@ internal sealed class DutyTracker : IDisposable
         }
         catch (Exception e)
         {
-            Services.Log.Error(e, "MitRecap: party poll failed");
+            Diagnostics.Error(e, "party poll");
         }
     }
 
@@ -132,6 +139,7 @@ internal sealed class DutyTracker : IDisposable
         if (this.lastFighters.Count > 0 && this.lastFighters.All(this.dead.Contains))
         {
             this.Log.Wiped(DateTime.Now);
+            Diagnostics.Event($"wipe: all {this.lastFighters.Count} last fighters dead");
         }
 
         this.lastFighters = [];
@@ -156,6 +164,7 @@ internal sealed class DutyTracker : IDisposable
         else if (this.dead.Add(id))
         {
             this.Log.AddDeath(DateTime.Now, id);
+            Diagnostics.Event($"death: {id:X} {job?.Abbreviation.ExtractText()}, max hp {maxHp}");
         }
     }
 
@@ -174,5 +183,7 @@ internal sealed class DutyTracker : IDisposable
         {
             this.Log.DutyName = char.ToUpperInvariant(name[0]) + name[1..];
         }
+
+        Diagnostics.Event($"territory {territory}: duty name '{this.Log.DutyName}'");
     }
 }

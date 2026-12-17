@@ -24,6 +24,9 @@ internal sealed unsafe class Capture : IDisposable
         "Manaward", "Radiant Aegis", "Tempera Coat", "Tempera Grassa", "Vercure", "Rekindle", "Lux Solaris", "Star Prism",
     ]);
 
+    // Stance off removes a status instead of applying one, so these are listed on the press alone.
+    private readonly HashSet<uint> tankKeys = Actions.Resolve([.. Actions.TankStances, .. Actions.TankInvulns]);
+
     // These raise max HP and heal the amount added, so their heal is measured against the raised maximum.
     private readonly Dictionary<uint, uint> maxHpRaisePercent = Actions.Resolve(new Dictionary<string, uint>
     {
@@ -72,7 +75,7 @@ internal sealed unsafe class Capture : IDisposable
         }
         catch (Exception e)
         {
-            Services.Log.Error(e, "MitRecap: action capture failed");
+            Diagnostics.Error(e, "action capture");
         }
     }
 
@@ -97,11 +100,16 @@ internal sealed unsafe class Capture : IDisposable
         var actionId = header->ActionId;
         int targetCount = header->NumTargets;
         var dpsNoise = role is JobRole.Melee or JobRole.Ranged && !this.dpsMits.Contains(actionId);
+        var tankKey = this.tankKeys.Contains(actionId);
+        if (tankKey && Diagnostics.Enabled)
+        {
+            Diagnostics.Event($"tank key {actionId} by {casterId:X}: {targetCount} targets, effects {DescribeEffects(effects, targetCount)}");
+        }
 
         if (targetCount == 0)
         {
             // Ground effects (Asylum, Sacred Soil) hit nobody when placed. Duty actions such as a mech's cannon have no job level.
-            if (!dpsNoise && Actions.Row(actionId) is { TargetArea: true, ClassJobLevel: > 0 })
+            if (tankKey || (!dpsNoise && Actions.Row(actionId) is { TargetArea: true, ClassJobLevel: > 0 }))
             {
                 this.Log.AddAction(DateTime.Now, casterId, actionId, [], []);
             }
@@ -141,9 +149,9 @@ internal sealed unsafe class Capture : IDisposable
             healed[casterIndex] += casterHealed;
         }
 
-        var listed = attack
+        var listed = tankKey || (attack
             ? !dpsNoise && role != JobRole.Tank && healed.Any(h => h > 0)
-            : summary.IsMitOrHeal && !(dpsNoise && !summary.Healed);
+            : summary.IsMitOrHeal && !(dpsNoise && !summary.Healed));
         if (!listed)
         {
             return;
@@ -170,12 +178,30 @@ internal sealed unsafe class Capture : IDisposable
         }
 
         // A status on enemies only is a mitigation when it comes from an ability and a DoT when it comes from a spell.
-        if (!anyFriendly && Actions.Row(actionId)?.ActionCategory.RowId != ActionCategories.Ability)
+        if (!tankKey && !anyFriendly && Actions.Row(actionId)?.ActionCategory.RowId != ActionCategories.Ability)
         {
             return;
         }
 
         this.credit.OnPress(caster, casterId, actionId, targets);
         this.Log.AddAction(DateTime.Now, casterId, actionId, targets, attack ? [] : summary.StatusIds);
+    }
+
+    private static string DescribeEffects(ActionEffectHandler.TargetEffects* effects, int targetCount)
+    {
+        var parts = new List<string>();
+        for (var i = 0; i < targetCount; i++)
+        {
+            for (var j = 0; j < Effects.PerTarget; j++)
+            {
+                ref var effect = ref effects[i].Effects[j];
+                if (effect.Type != 0)
+                {
+                    parts.Add($"{i}:{effect.Type}/{Effects.Value(effect)}");
+                }
+            }
+        }
+
+        return parts.Count > 0 ? string.Join(" ", parts) : "none";
     }
 }

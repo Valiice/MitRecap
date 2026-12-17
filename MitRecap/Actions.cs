@@ -5,6 +5,14 @@ namespace MitRecap;
 
 internal static class Actions
 {
+    public static readonly string[] TankStances =
+    [
+        "Iron Will", "Release Iron Will", "Defiance", "Release Defiance",
+        "Grit", "Release Grit", "Royal Guard", "Release Royal Guard",
+    ];
+
+    public static readonly string[] TankInvulns = ["Hallowed Ground", "Holmgang", "Living Dead", "Superbolide"];
+
     public static LuminaAction? Row(uint id) => Services.DataManager.GetExcelSheet<LuminaAction>().GetRowOrDefault(id);
 
     public static HashSet<uint> Resolve(IEnumerable<string> names) => [.. Resolve(names.ToDictionary(n => n, _ => true)).Keys];

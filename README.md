@@ -38,7 +38,7 @@ Each press is one row:
 
 Deaths are red rows that name the hit that killed the player. Hover one for the last hits they took.
 
-Damage buffs, stances and similar are hidden by default. Right-click an ability to hide it, and use the filter button to bring hidden ones back.
+Damage buffs and similar are hidden by default. Right-click an ability to hide it, and open the settings with the cog to bring hidden ones back.
 
 ## Not pressed
 
