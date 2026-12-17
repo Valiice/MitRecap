@@ -8,6 +8,7 @@
 - New: Share now copies a short link instead of a long code. The duty is stored encrypted for 90 days and only someone with the link can open it.
 - Improved: The website moved to mitrecap.valiice.workers.dev and has the same look as the plugin.
 - New: Tank stance on and off and tank invulns always show in the recap. Stances are no longer hidden by default.
+- Improved: Double-click the header to collapse the window to one line, and again to bring it back.
 - Improved: The window has a new look. Settings and hidden actions now open from the cog in the header.
 
 ## 1.1.0 (2026-11-20)
