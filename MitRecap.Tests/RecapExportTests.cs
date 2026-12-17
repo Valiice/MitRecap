@@ -1,21 +1,17 @@
 using MitRecap.Core;
 using Xunit;
+using static MitRecap.Tests.TestData;
 
 namespace MitRecap.Tests;
 
 public class RecapExportTests
 {
-    private static readonly DateTime Start = new(2026, 1, 1, 20, 0, 0);
-
-    private static DateTime At(double seconds) => Start.AddSeconds(seconds);
-
     [Fact]
     public void ExportNumbersPlayersInsteadOfNamingThem()
     {
         Cooldown[] all = [new Cooldown(10, new HashSet<uint> { 10 }, TimeSpan.FromSeconds(120), 1)];
 
-        var log = new RecapLog();
-        log.StartSession(Start);
+        var log = StartedLog();
         log.Touch(1, "Tank Name", "WAR");
         log.Touch(2, "Healer Name", "WHM");
         log.CombatStarted(At(10));

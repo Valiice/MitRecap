@@ -3,8 +3,7 @@ using System.Security.Cryptography;
 
 namespace MitRecap.Core;
 
-// A short link is the key after the #, which browsers never send. The server stores only what that key encrypts,
-// under an id derived from the key, so it cannot read a duty or find the link that opens one.
+// The key travels after the #, which browsers never send, so the server cannot read a duty.
 public static class ShareLink
 {
     public const int MaxBoxBytes = 1_900_000;
@@ -25,8 +24,7 @@ public static class ShareLink
             return null;
         }
 
-        // The key comes from the duty itself, so sharing the same duty twice gives the same link and stores nothing new.
-        var key = SHA256.HashData(plain).AsSpan(0, KeyBytes).ToArray();
+        var key = KeyOf(plain);
         var box = new byte[plain.Length + TagBytes];
         using (var aes = new AesGcm(key, TagBytes))
         {
@@ -44,10 +42,11 @@ public static class ShareLink
             return null;
         }
 
+        var secret = Base64Url.DecodeFromChars(valid);
         var plain = new byte[box.Length - TagBytes];
         try
         {
-            using var aes = new AesGcm(Base64Url.DecodeFromChars(valid), TagBytes);
+            using var aes = new AesGcm(secret, TagBytes);
             aes.Decrypt(Nonce, box.AsSpan(0, plain.Length), box.AsSpan(plain.Length), plain);
         }
         catch (AuthenticationTagMismatchException)
@@ -55,13 +54,15 @@ public static class ShareLink
             return null;
         }
 
-        return RecapShare.Pack(plain);
+        // Anyone holding a public link can encrypt a forged duty with it once the real one expires, but only the real duty hashes to its key.
+        return CryptographicOperations.FixedTimeEquals(KeyOf(plain), secret) ? RecapShare.Pack(plain) : null;
     }
+
+    private static byte[] KeyOf(byte[] plain) => SHA256.HashData(plain).AsSpan(0, KeyBytes).ToArray();
 
     public static string? IdOf(string key) =>
         KeyFrom(key) is { } valid ? Base64Url.EncodeToString(SHA256.HashData(Base64Url.DecodeFromChars(valid)).AsSpan(0, KeyBytes)) : null;
 
-    // Takes a whole link or just the key; anything else, such as a full share code, is not a short link.
     public static string? KeyFrom(string text)
     {
         var key = text.Trim();

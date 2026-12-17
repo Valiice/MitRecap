@@ -13,22 +13,19 @@ internal static class MitTable
 
     private static readonly Dictionary<uint, MitInfo> ByStatus = new()
     {
-        // Role actions
         [1191] = new(20, 20), // Rampart
         [1193] = new(10, 10, OnAttacker: true), // Reprisal
         [1195] = new(10, 5, OnAttacker: true), // Feint
         [1203] = new(5, 10, OnAttacker: true), // Addle
 
-        // Paladin
         [74] = new(30, 30), // Sentinel
         [3829] = new(40, 40), // Guardian
         [1856] = new(15, 15), // Sheltron
         [2674] = new(15, 15), // Holy Sheltron
         [2675] = new(15, 15), // Knight's Resolve
-        [1174] = new(10, 10), // Intervention (doubled by MitCredit when pressed with Rampart or Guardian up)
+        [1174] = new(10, 10), // Intervention
         [1176] = new(15, 15, ActionId: 7385), // Arms Up, from Passage of Arms
 
-        // Warrior
         [89] = new(30, 30), // Vengeance
         [3832] = new(40, 40), // Damnation
         [735] = new(10, 10), // Raw Intuition
@@ -36,14 +33,12 @@ internal static class MitTable
         [2679] = new(10, 10), // Stem the Flow
         [1858] = new(10, 10), // Nascent Glint
 
-        // Dark Knight
         [747] = new(30, 30), // Shadow Wall
         [3835] = new(40, 40), // Shadowed Vigil
         [746] = new(10, 20), // Dark Mind
         [1894] = new(5, 10), // Dark Missionary
         [2682] = new(10, 10), // Oblation
 
-        // Gunbreaker
         [1834] = new(30, 30), // Nebula
         [3838] = new(40, 40), // Great Nebula
         [1832] = new(10, 10), // Camouflage
@@ -52,30 +47,25 @@ internal static class MitTable
         [2683] = new(15, 15), // Heart of Corundum
         [2684] = new(15, 15), // Clarity of Corundum
 
-        // White Mage
         [1872] = new(10, 10), // Temperance (caster)
         [1873] = new(10, 10), // Temperance (party)
         [2708] = new(15, 15), // Aquaveil
         [1219] = new(10, 10), // Confession, from Plenary Indulgence
 
-        // Scholar
         [299] = new(10, 10, ActionId: 188), // Sacred Soil
         [317] = new(0, 5), // Fey Illumination
         [1875] = new(0, 5), // Seraphic Illumination
         [2711] = new(10, 10), // Desperate Measures, from Expedient
 
-        // Astrologian
         [849] = new(10, 10, ActionId: 3613), // Collective Unconscious
         [2717] = new(10, 10), // Exaltation
         [3896] = new(10, 10), // Sun Sign
         [3890] = new(10, 10), // The Bole
 
-        // Sage
         [2618] = new(10, 10), // Kerachole
         [2619] = new(10, 10), // Taurochole
         [3003] = new(10, 10), // Holos
 
-        // DPS
         [1934] = new(RangedScaled, RangedScaled), // Troubadour
         [1951] = new(RangedScaled, RangedScaled), // Tactician
         [1826] = new(RangedScaled, RangedScaled), // Shield Samba

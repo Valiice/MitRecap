@@ -1,6 +1,5 @@
 namespace MitRecap.Core;
 
-// One table row: an event, a pull header, or a player's unused cooldowns (whole duty when Pull is null).
 public readonly record struct RecapRow(RecapEvent? Event = null, Pull? Pull = null, PlayerInfo? Player = null, List<CooldownUse>? Cooldowns = null);
 
 public sealed class RecapRows(Func<PlayerInfo, RecapLog, IReadOnlyList<Cooldown>> cooldownsFor)
@@ -18,7 +17,6 @@ public sealed class RecapRows(Func<PlayerInfo, RecapLog, IReadOnlyList<Cooldown>
 
     private IEnumerable<PlayerInfo> ShownPlayers => this.log.Players.Where(p => this.player == 0 || p.Id == this.player);
 
-    // player 0 is everyone, pull null is the whole duty.
     public void Build(RecapLog log, uint player, int? pull, IReadOnlySet<uint> hidden)
     {
         this.log = log;
@@ -71,7 +69,6 @@ public sealed class RecapRows(Func<PlayerInfo, RecapLog, IReadOnlyList<Cooldown>
 
     public bool IsHidden(Cooldown c) => c.PressIds.Overlaps(this.hidden);
 
-    // False for a pull too short to press in, and for a selected DPS below the level of their first mitigation.
     public bool NothingPressed(Pull pull)
     {
         var end = pull.End ?? DateTime.Now - this.log.Started;

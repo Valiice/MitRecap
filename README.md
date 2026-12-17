@@ -24,7 +24,7 @@ Not on the official repo. Alternatively, build with `dotnet build MitRecap/MitRe
 - In a duty, right-click a party member and pick **Mit Recap**.
 - `/mitrecap` opens the window at any time.
 
-Pick a player at the top, or **Everyone** for the whole party in one list. The list on the left jumps to a single pull.
+Pick a player at the top, or **Everyone** for the whole party in one list. The list on the left jumps to a single pull. Double-click the header to collapse the window to one line.
 
 ## What you see
 
@@ -38,7 +38,7 @@ Each press is one row:
 
 Deaths are red rows that name the hit that killed the player. Hover one for the last hits they took.
 
-Damage buffs and similar are hidden by default. Right-click an ability to hide it, and open the settings with the cog to bring hidden ones back.
+Tank stances and invulnerabilities always show. Damage buffs and similar are hidden by default. Right-click an ability to hide it, and open the settings with the cog to bring hidden ones back.
 
 ## Not pressed
 
@@ -60,9 +60,9 @@ Mit Recap shows what happened. Whether a press was needed is for you to decide. 
 
 - **Copy** puts the whole duty on your clipboard as text, with player names replaced by P1, P2 and so on. Use this for bug reports.
 - **Share** copies a short link to the duty, character names included. Someone else can **Import** it in Mit Recap, or open it at [mitrecap.valiice.workers.dev](https://mitrecap.valiice.workers.dev/) to view it in a browser without the game. The duty is encrypted in the game before upload and the key is only in the link, so the server cannot read it. Links expire after 90 days. If the upload fails, Share copies the long code instead.
-- **Open in browser** shows the duty on that site in one click.
+- **Open in browser** shows the duty on that site in one click, with a short link in the address bar that you can share.
 
-The box at the top lists the duties you did since starting the game. Nothing is saved to disk, so the list is empty again after a restart.
+The box at the top lists your last 30 duties, newest first. They are saved in the plugin's config folder on your PC, character names included, so they are still there after a restart. They only leave your PC when you share one or open it in a browser. The bin button deletes the duty you are looking at, and **Forget saved duties** in settings deletes them all.
 
 ## Limitations
 
@@ -73,7 +73,7 @@ The box at the top lists the duties you did since starting the game. Nothing is 
 
 ## Privacy
 
-Mit Recap only reads what the game already sent to your client. Nothing is requested from the server and nothing leaves your machine unless you copy it yourself.
+Mit Recap only reads what the game already sent to your client. Nothing leaves your PC until you copy a duty, share it or open it in a browser.
 
 ## Credits
 

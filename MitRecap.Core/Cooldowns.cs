@@ -2,7 +2,6 @@ namespace MitRecap.Core;
 
 public static class Cooldowns
 {
-    // A cooldown that only comes back this close to the end of a pull is not counted as missed.
     public static readonly TimeSpan ReadyGrace = TimeSpan.FromSeconds(20);
 
     public static readonly TimeSpan ShortestJudgedPull = TimeSpan.FromSeconds(15);

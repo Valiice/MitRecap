@@ -3,7 +3,6 @@ using System.Text.Json;
 
 namespace MitRecap.Core;
 
-// Unlike the export, a share code holds character names.
 public static class RecapShare
 {
     // Version 2 added the game data. Both are the same length.
@@ -15,12 +14,17 @@ public static class RecapShare
     private const int MaxJsonBytes = 64_000_000;
     private const int MaxPlayers = 64;
 
-    public static string Encode(RecapLog log, GameData game)
+    // Times are subtracted to show pull lengths, so an extreme value from a crafted code would overflow while drawing.
+    private static readonly TimeSpan MaxTime = TimeSpan.FromDays(1);
+
+    public static string Encode(RecapLog log, GameData game) => Encode(log.ToData(game));
+
+    public static string Encode(LogData data)
     {
         using var packed = new MemoryStream();
         using (var gzip = new GZipStream(packed, CompressionLevel.SmallestSize))
         {
-            JsonSerializer.Serialize(gzip, log.ToData(game));
+            JsonSerializer.Serialize(gzip, data);
         }
 
         return Pack(packed.ToArray());
@@ -79,7 +83,6 @@ public static class RecapShare
         }
     }
 
-    // The window indexes pulls by number and never expects a null, so a code that breaks either is refused.
     private static bool IsValid(LogData d) =>
         d is { DutyName: not null, Wipes: not null, Players: not null, Pulls: not null, Events: not null } &&
         d.Started != default &&
@@ -89,10 +92,15 @@ public static class RecapShare
                             d.Game.Cooldowns.Values.All(list => list != null && list.All(c => c is { PressIds: not null })))) &&
         d.Events.Count <= RecapLog.MaxEvents &&
         d.Players.All(p => p is { Name: not null, Job: not null }) &&
-        d.Pulls.Select((p, i) => p is { AutoAttacked: not null } && p.Number == i + 1).All(ok => ok) &&
+        d.Players.Select(p => p.Id).Distinct().Count() == d.Players.Count &&
+        d.Wipes.All(InRange) &&
+        d.Pulls.Select((p, i) => p is { AutoAttacked: not null } && p.Number == i + 1 && InRange(p.Start) && (p.End is not { } end || InRange(end))).All(ok => ok) &&
         d.Events.All(e =>
             e is { Targets: not null, StatusIds: not null, LastHits: not null } &&
-            e.Pull >= 0 && e.Pull <= d.Pulls.Count &&
+            e.Pull >= 0 && e.Pull <= d.Pulls.Count && InRange(e.Time) &&
             e.Targets.All(t => t.Name != null) &&
-            e.LastHits.All(h => h.Source != null));
+            e.LastHits.All(h => h.Source != null && InRange(h.Time)));
+
+    // Duration() itself overflows on TimeSpan.MinValue, so both ends are compared.
+    private static bool InRange(TimeSpan t) => t >= -MaxTime && t <= MaxTime;
 }

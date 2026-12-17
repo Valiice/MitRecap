@@ -3,7 +3,6 @@ using System.Text;
 
 namespace MitRecap.Core;
 
-// Players are numbered, never named.
 public static class RecapExport
 {
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
@@ -30,7 +29,7 @@ public static class RecapExport
 
         text.AppendLine(Invariant, $"MitRecap {version} | {log.DutyName} | {log.Started:yyyy-MM-dd HH:mm}");
         text.AppendLine(Invariant, $"Players: {string.Join(", ", log.Players.Select(p => $"{labels[p.Id]} {p.Job} {p.Level}"))}");
-        text.AppendLine(Invariant, $"Wipes: {string.Join(", ", log.Wipes.Select(Clock))}");
+        text.AppendLine(Invariant, $"Wipes: {string.Join(", ", log.Wipes.Select(RecapText.ClockTenths))}");
 
         foreach (var p in log.Pulls.Count > 1 ? log.Players : [])
         {
@@ -40,7 +39,7 @@ public static class RecapExport
         foreach (var pull in log.Pulls)
         {
             var attacked = string.Join(" ", pull.AutoAttacked.Select(id => labels.GetValueOrDefault(id, "?")));
-            text.AppendLine(Invariant, $"Pull {pull.Number} {Clock(pull.Start)}-{(pull.End is { } end ? Clock(end) : "live")} auto-attacked: {attacked}");
+            text.AppendLine(Invariant, $"Pull {pull.Number} {RecapText.ClockTenths(pull.Start)}-{(pull.End is { } end ? RecapText.ClockTenths(end) : "live")} auto-attacked: {attacked}");
             foreach (var p in log.Players)
             {
                 var uses = Cooldowns.Underused(log, p.Id, pull, cooldownsFor(p), now);
@@ -52,13 +51,11 @@ public static class RecapExport
         foreach (var e in log.Events)
         {
             var what = e.Kind == RecapKind.Death ? Death(e, actionName) : Press(e, labels, actionName);
-            text.AppendLine(Invariant, $"{Clock(e.Time)} p{e.Pull} {labels.GetValueOrDefault(e.PlayerId, "?")} {what}");
+            text.AppendLine(Invariant, $"{RecapText.ClockTenths(e.Time)} p{e.Pull} {labels.GetValueOrDefault(e.PlayerId, "?")} {what}");
         }
 
         return text.Append("```").ToString();
     }
-
-    private static string Clock(TimeSpan t) => string.Create(Invariant, $"{(int)t.TotalMinutes}:{t.Seconds:00}.{t.Milliseconds / 100}");
 
     private static string Death(RecapEvent e, Func<uint, string> actionName) =>
         "died" + string.Concat(e.LastHits.Select(h => string.Create(

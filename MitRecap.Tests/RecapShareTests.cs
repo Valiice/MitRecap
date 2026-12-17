@@ -1,14 +1,11 @@
 using MitRecap.Core;
 using Xunit;
+using static MitRecap.Tests.TestData;
 
 namespace MitRecap.Tests;
 
 public class RecapShareTests
 {
-    private static readonly DateTime Start = new(2026, 1, 1, 20, 0, 0);
-
-    private static DateTime At(double seconds) => Start.AddSeconds(seconds);
-
     [Fact]
     public void ShareCodeRoundTripsAWholeLog()
     {
@@ -53,9 +50,8 @@ public class RecapShareTests
     [Fact]
     public void OlderPrefixStillImports()
     {
-        var log = new RecapLog();
-        log.StartSession(Start);
-        var code = RecapShare.Encode(log, new GameData([], [], [], [], [])).Replace("MITRECAP2:", "MITRECAP1:");
+        var log = StartedLog();
+        var code = RecapShare.Encode(log, NoGame).Replace("MITRECAP2:", "MITRECAP1:");
 
         Assert.NotNull(RecapShare.Decode(code));
     }
@@ -63,8 +59,7 @@ public class RecapShareTests
     [Fact]
     public void NothingPressedIsNotSaidOfAPullTooShortToPressIn()
     {
-        var log = new RecapLog();
-        log.StartSession(Start);
+        var log = StartedLog();
         log.Touch(1, "Tank Name", "WAR", 21, JobRole.Tank, 90);
         log.CombatStarted(At(10));
         log.CombatEnded(At(11));
@@ -94,11 +89,25 @@ public class RecapShareTests
     {
         var history = new History();
         var current = history.StartNew(At(0));
-        var imported = RecapShare.Decode(RecapShare.Encode(current, new GameData([], [], [], [], [])))!;
+        var imported = RecapShare.Decode(RecapShare.Encode(current, NoGame))!;
 
         history.Import(imported);
 
         Assert.Equal([imported, current], history.Logs);
         Assert.Same(current, history.Current);
+    }
+
+    [Fact]
+    public void ACodeWithImpossibleTimesOrRepeatedPlayersIsRefused()
+    {
+        var log = new RecapLog { DutyName = "Some Duty" };
+        log.StartSession(Start);
+        log.Touch(1, "Tank Name", "WAR");
+        log.AddAction(At(5), 1, 28, [], []);
+        var data = log.ToData(NoGame);
+
+        Assert.NotNull(RecapShare.Decode(RecapShare.Encode(data)));
+        Assert.Null(RecapShare.Decode(RecapShare.Encode(data with { Events = [data.Events[0] with { Time = TimeSpan.MinValue }] })));
+        Assert.Null(RecapShare.Decode(RecapShare.Encode(data with { Players = [data.Players[0], data.Players[0]] })));
     }
 }

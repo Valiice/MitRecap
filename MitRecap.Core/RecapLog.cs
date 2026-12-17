@@ -20,17 +20,16 @@ public sealed class RecapLog
     private readonly Dictionary<uint, List<DamageHit>> recentHits = [];
     private readonly Dictionary<uint, uint> lastReadHp = [];
     private readonly List<TimeSpan> wipes = [];
-    private DateTime start;
 
     public bool Recording { get; private set; }
 
     public bool InCombat => this.pulls.Count > 0 && this.pulls[^1].End == null;
 
-    public bool Imported { get; private init; }
+    public bool Imported { get; internal set; }
 
     public GameData? Game { get; private init; }
 
-    public DateTime Started => this.start;
+    public DateTime Started { get; private set; }
 
     public string DutyName { get; set; } = "";
 
@@ -44,12 +43,11 @@ public sealed class RecapLog
 
     public static RecapLog FromData(LogData data)
     {
-        var log = new RecapLog { start = data.Started, DutyName = data.DutyName, Imported = true, Game = data.Game };
+        var log = new RecapLog { Started = data.Started, DutyName = data.DutyName, Imported = true, Game = data.Game };
         log.wipes.AddRange(data.Wipes);
         log.players.AddRange(data.Players);
         log.events.AddRange(data.Events);
 
-        // A pull that was still going when the log was shared ends at the last event.
         var last = data.Events.Count > 0 ? data.Events[^1].Time : TimeSpan.Zero;
         foreach (var p in data.Pulls)
         {
@@ -62,12 +60,12 @@ public sealed class RecapLog
     }
 
     public LogData ToData(GameData? game = null) =>
-        new(this.start, this.DutyName, this.wipes, this.players, [.. this.pulls.Select(p => new PullData(p.Number, p.Start, p.End, [.. p.AutoAttacked]))], this.events, game);
+        new(this.Started, this.DutyName, [.. this.wipes], [.. this.players], [.. this.pulls.Select(p => new PullData(p.Number, p.Start, p.End, [.. p.AutoAttacked]))], [.. this.events], game);
 
     public void StartSession(DateTime now)
     {
         this.Clear();
-        this.start = now;
+        this.Started = now;
         this.Recording = true;
     }
 
@@ -92,7 +90,7 @@ public sealed class RecapLog
     {
         if (this.Recording)
         {
-            this.wipes.Add(now - this.start);
+            this.wipes.Add(now - this.Started);
         }
     }
 
@@ -103,7 +101,7 @@ public sealed class RecapLog
             return;
         }
 
-        var pull = new Pull(this.pulls.Count + 1, now - this.start);
+        var pull = new Pull(this.pulls.Count + 1, now - this.Started);
         this.pulls.Add(pull);
 
         for (var i = this.events.Count - 1; i >= 0; i--)
@@ -120,9 +118,9 @@ public sealed class RecapLog
 
     public void CombatEnded(DateTime now)
     {
-        if (this.pulls.Count > 0 && this.pulls[^1].End == null)
+        if (this.InCombat)
         {
-            this.pulls[^1].End = now - this.start;
+            this.pulls[^1].End = now - this.Started;
         }
     }
 
@@ -155,7 +153,7 @@ public sealed class RecapLog
             healed += targets[i].Healed;
         }
 
-        this.Add(new RecapEvent(RecapKind.Action, now - this.start, this.pulls.Count, this.InCombat, playerId, actionId, healed, targets, statusIds));
+        this.Add(new RecapEvent(RecapKind.Action, now - this.Started, this.pulls.Count, this.InCombat, playerId, actionId, healed, targets, statusIds));
     }
 
     public void AddDamage(DateTime now, uint playerId, string source, uint actionId, uint amount, uint hpBefore, uint maxHp, bool autoAttack = false)
@@ -165,7 +163,7 @@ public sealed class RecapLog
             return;
         }
 
-        if (autoAttack && this.InCombat && this.pulls.Count > 0)
+        if (autoAttack && this.InCombat)
         {
             this.pulls[^1].AutoAttacked.Add(playerId);
         }
@@ -180,7 +178,7 @@ public sealed class RecapLog
             hits.RemoveAt(0);
         }
 
-        var time = now - this.start;
+        var time = now - this.Started;
         var stale = hits.Count > 0 && time - hits[^1].Time < DamageDelay && this.lastReadHp.GetValueOrDefault(playerId) == hpBefore;
         this.lastReadHp[playerId] = hpBefore;
         if (stale)
@@ -194,7 +192,7 @@ public sealed class RecapLog
 
     public void AddDeath(DateTime now, uint playerId)
     {
-        var time = now - this.start;
+        var time = now - this.Started;
         DamageHit[] lastHits = [];
         if (this.recentHits.Remove(playerId, out var hits))
         {
@@ -234,7 +232,6 @@ public sealed class RecapLog
         }
     }
 
-    // One bar per player, in party order. Without a party member among the targets, any friendly target (an escorted NPC).
     public void HpTargets(RecapEvent e, List<TargetHit> into)
     {
         into.Clear();
@@ -249,18 +246,25 @@ public sealed class RecapLog
             }
         }
 
-        if (into.Count == 0)
+        if (into.Count > 0)
         {
-            into.AddRange(e.Targets.Where(t => t.Friendly && t.MaxHp > 0));
+            return;
+        }
+
+        foreach (var t in e.Targets)
+        {
+            if (t.Friendly && t.MaxHp > 0)
+            {
+                into.Add(t);
+            }
         }
     }
 
-    // Negative for pre-pull presses.
     public TimeSpan PullTime(RecapEvent e) => e.Pull > 0 ? e.Time - this.pulls[e.Pull - 1].Start : e.Time;
 
     private RecapEvent? FindPress(DateTime now, uint playerId, uint statusId, uint actionId)
     {
-        var oldest = now - this.start - CreditWindow;
+        var oldest = now - this.Started - CreditWindow;
         for (var i = this.events.Count - 1; i >= 0 && this.events[i].Time >= oldest; i--)
         {
             var e = this.events[i];

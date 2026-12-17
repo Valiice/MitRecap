@@ -7,7 +7,7 @@ internal static class ShareClient
 {
     private const string Api = "https://mitrecap-api.valiice.workers.dev/v1/";
 
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(15) };
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(15), MaxResponseContentBufferSize = ShareLink.MaxBoxBytes };
 
     public static async Task<string?> Upload(string code)
     {

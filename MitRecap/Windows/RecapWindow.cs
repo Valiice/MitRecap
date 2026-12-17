@@ -13,53 +13,60 @@ namespace MitRecap.Windows;
 internal sealed class RecapWindow : Window
 {
     private const string Title = "MIT RECAP";
+    private const string NothingYet = "\nNothing is recorded yet.";
+    private const uint Everyone = 0;
     private static readonly Vector2 DefaultSize = new(800, 350);
     private static readonly Vector2 MinimumSize = new(560, 240);
     private static readonly WindowSizeConstraints Resizable = new() { MinimumSize = MinimumSize, MaximumSize = new Vector2(float.MaxValue) };
 
     private readonly History history;
     private readonly Configuration config;
-    private readonly ActionCache actions = new();
+    private readonly SavedDuties saved;
+    private readonly ActionCache actions;
     private readonly RecapTable table;
 
-    // Null follows the current duty.
     private RecapLog? viewed;
     private int? selectedPull;
+    private uint selectedPlayer;
     private bool showSettings;
     private bool collapsed;
     private bool restoreSize;
     private Vector2 expandedSize = DefaultSize;
-    private Task<string?>? linkTask;
-    private Action<string?>? whenLinkDone;
+    private Task? linkTask;
+    private Action? whenLinkDone;
     private List<HiddenAction> hidden = [];
     private int hiddenCount = -1;
 
-    public RecapWindow(History history, Configuration config)
+    public RecapWindow(History history, Configuration config, SavedDuties saved, ActionCache actions)
         : base("Mit Recap###MitRecap", Theme.CardFlags & ~ImGuiWindowFlags.AlwaysAutoResize)
     {
         this.history = history;
         this.config = config;
+        this.saved = saved;
+        this.actions = actions;
         this.table = new RecapTable(config, this.actions);
         this.Size = DefaultSize;
         this.SizeCondition = ImGuiCond.FirstUseEver;
         this.SizeConstraints = Resizable;
     }
 
-    // 0 shows everyone.
-    public uint SelectedPlayer { get; set; }
-
     private RecapLog Log => this.viewed ?? this.history.Current;
+
+    private bool Empty => this.Log.Events.Count == 0;
 
     public void ToggleSettings() => this.showSettings = !this.showSettings;
 
     public void ShowCurrent(uint playerId)
     {
         this.viewed = null;
-        this.SelectedPlayer = playerId;
+        this.selectedPlayer = playerId;
         this.IsOpen = true;
     }
 
     public void ToggleCollapsed() => this.collapsed = !this.collapsed;
+
+    // Runs while the window is hidden too, so a link finishing after the window was closed is still copied right away.
+    public override void PreOpenCheck() => this.FinishLinkTask();
 
     public override void PreDraw()
     {
@@ -98,9 +105,7 @@ internal sealed class RecapWindow : Window
         }
 
         this.IsOpen = open;
-        this.FinishLinkTask();
 
-        // The card has no title bar, so a double-click on the header row stands in for the stock collapse.
         if (ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left) && ImGui.IsWindowHovered() && !ImGui.IsAnyItemHovered()
             && ImGui.GetMousePos().Y < ImGui.GetCursorScreenPos().Y)
         {
@@ -112,7 +117,11 @@ internal sealed class RecapWindow : Window
             return;
         }
 
-        this.expandedSize = ImGui.GetWindowSize() / ImGuiHelpers.GlobalScale;
+        // On the frame the header is double-clicked open, the window is still one row tall.
+        if (!this.restoreSize)
+        {
+            this.expandedSize = ImGui.GetWindowSize() / ImGuiHelpers.GlobalScale;
+        }
 
         using var body = ImRaii.Child("##body", Vector2.Zero);
         if (!body)
@@ -144,9 +153,9 @@ internal sealed class RecapWindow : Window
             this.selectedPull = null;
         }
 
-        if (this.SelectedPlayer != 0 && this.Log.Player(this.SelectedPlayer) == null)
+        if (this.selectedPlayer != Everyone && this.Log.Player(this.selectedPlayer) == null)
         {
-            this.SelectedPlayer = 0;
+            this.selectedPlayer = Everyone;
         }
 
         this.DrawToolbar();
@@ -156,7 +165,7 @@ internal sealed class RecapWindow : Window
         ImGui.SetColumnWidth(0, 160 * ImGuiHelpers.GlobalScale);
         this.DrawPullList();
         ImGui.NextColumn();
-        this.table.Draw(new RecapTable.View(this.Log, this.SelectedPlayer, this.selectedPull));
+        this.table.Draw(new RecapTable.View(this.Log, this.selectedPlayer, this.selectedPull));
         ImGui.Columns(1);
     }
 
@@ -167,7 +176,8 @@ internal sealed class RecapWindow : Window
             return "waiting for a duty";
         }
 
-        return $"{l.Started:HH:mm}  {(l.DutyName.Length > 0 ? l.DutyName : "Duty")}{(l.Recording ? " (recording)" : "")}{(l.Imported ? " (imported)" : "")}";
+        var when = l.Started.Date == DateTime.Today ? $"{l.Started:HH:mm}" : $"{l.Started:MMM d  HH:mm}";
+        return $"{when}  {(l.DutyName.Length > 0 ? l.DutyName : "Duty")}{(l.Recording ? " (recording)" : "")}{(l.Imported ? " (imported)" : "")}";
     }
 
     private static void Notify(string text, NotificationType type) =>
@@ -182,11 +192,11 @@ internal sealed class RecapWindow : Window
         ImGui.TextUnformatted("Player");
         ImGui.SameLine();
         ImGui.SetNextItemWidth(220 * ImGuiHelpers.GlobalScale);
-        if (ImGui.BeginCombo("##player", this.SelectedPlayer == 0 ? "Everyone" : this.PlayerLabel(this.SelectedPlayer)))
+        if (ImGui.BeginCombo("##player", this.selectedPlayer == Everyone ? "Everyone" : this.PlayerLabel(this.selectedPlayer)))
         {
-            if (ImGui.Selectable("Everyone", this.SelectedPlayer == 0))
+            if (ImGui.Selectable("Everyone", this.selectedPlayer == Everyone))
             {
-                this.SelectedPlayer = 0;
+                this.selectedPlayer = Everyone;
             }
 
             foreach (var p in this.Log.Players)
@@ -197,9 +207,9 @@ internal sealed class RecapWindow : Window
                 }
 
                 ImGui.PushStyleColor(ImGuiCol.Text, Ui.RoleColor(p.Role));
-                if (ImGui.Selectable($"{this.PlayerLabel(p.Id)}##{p.Id}", p.Id == this.SelectedPlayer))
+                if (ImGui.Selectable($"{this.PlayerLabel(p.Id)}##{p.Id}", p.Id == this.selectedPlayer))
                 {
-                    this.SelectedPlayer = p.Id;
+                    this.selectedPlayer = p.Id;
                 }
 
                 ImGui.PopStyleColor();
@@ -240,42 +250,84 @@ internal sealed class RecapWindow : Window
             this.config.Save();
         }
 
+        this.DrawForgetButton();
         ImGui.Spacing();
         this.DrawHiddenActions();
         ImGui.Separator();
     }
 
-    private void DrawClearButton()
+    private void DrawForgetButton()
     {
-        if (ImGuiComponents.IconButton("clear", FontAwesomeIcon.Trash))
+        if (ImGui.Button("Forget saved duties"))
         {
-            ImGui.OpenPopup("mitrecap_clear");
+            ImGui.OpenPopup("mitrecap_forget");
         }
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip("Clear the log");
+            ImGui.SetTooltip(
+                $"Mit Recap keeps your last {DutyStore.MaxDuties} duties on this PC, character names included.{Environment.NewLine}" +
+                "They only leave it when you share one or open it in a browser. This deletes them all.");
         }
 
-        if (ImGui.BeginPopup("mitrecap_clear"))
+        if (Confirmed("mitrecap_forget", "Delete every saved duty?"))
         {
-            ImGui.TextUnformatted("Are you sure?");
-            if (ImGui.Button("Yes"))
-            {
-                var duty = this.Log.DutyName;
-                this.Log.Clear();
-                this.Log.DutyName = duty;
-                ImGui.CloseCurrentPopup();
-            }
-
-            ImGui.SameLine();
-            if (ImGui.Button("No"))
-            {
-                ImGui.CloseCurrentPopup();
-            }
-
-            ImGui.EndPopup();
+            this.saved.ForgetAll();
+            this.View(null);
         }
+    }
+
+    private void DrawClearButton()
+    {
+        using (ImRaii.Disabled(this.viewed == null && this.Empty))
+        {
+            if (ImGuiComponents.IconButton("clear", FontAwesomeIcon.Trash))
+            {
+                ImGui.OpenPopup("mitrecap_clear");
+            }
+        }
+
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+        {
+            ImGui.SetTooltip(this.viewed != null ? "Delete this duty" : "Clear the log");
+        }
+
+        if (!Confirmed("mitrecap_clear", "Are you sure?"))
+        {
+            return;
+        }
+
+        if (this.viewed is { } old)
+        {
+            this.saved.Delete(old);
+            this.View(null);
+        }
+        else
+        {
+            this.saved.Delete(this.Log);
+            var duty = this.Log.DutyName;
+            this.Log.Clear();
+            this.Log.DutyName = duty;
+        }
+    }
+
+    private static bool Confirmed(string popupId, string question)
+    {
+        using var popup = ImRaii.Popup(popupId);
+        if (!popup)
+        {
+            return false;
+        }
+
+        ImGui.TextUnformatted(question);
+        var yes = ImGui.Button("Yes");
+        ImGui.SameLine();
+        if (ImGui.Button("No") || yes)
+        {
+            ImGui.CloseCurrentPopup();
+        }
+
+        return yes;
     }
 
     private void DrawDutyPicker()
@@ -288,8 +340,7 @@ internal sealed class RecapWindow : Window
                 var l = this.history.Logs[i];
                 if (ImGui.Selectable($"{DutyLabel(l)}##{i}", l == this.Log))
                 {
-                    this.viewed = l == this.history.Current ? null : l;
-                    this.selectedPull = null;
+                    this.View(l == this.history.Current ? null : l);
                 }
             }
 
@@ -298,46 +349,55 @@ internal sealed class RecapWindow : Window
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip("Duties since you started the game, newest first.\nThe list is emptied when the game closes.");
+            ImGui.SetTooltip($"Your last {DutyStore.MaxDuties} duties, newest first. They are kept on this PC between game sessions.");
         }
     }
 
     private void DrawCopyButton()
     {
-        if (ImGuiComponents.IconButton("copy", FontAwesomeIcon.Copy))
+        using (ImRaii.Disabled(this.Empty))
         {
-            ImGui.SetClipboardText(RecapExport.Build(
-                this.Log,
-                typeof(RecapWindow).Assembly.GetName().Version?.ToString() ?? "",
-                DateTime.Now - this.Log.Started,
-                id => this.actions.Get(id).Name,
-                p => CooldownTable.For(p, this.Log)));
+            if (ImGuiComponents.IconButton("copy", FontAwesomeIcon.Copy))
+            {
+                ImGui.SetClipboardText(RecapExport.Build(
+                    this.Log,
+                    typeof(RecapWindow).Assembly.GetName().Version?.ToString() ?? "",
+                    DateTime.Now - this.Log.Started,
+                    id => this.actions.Get(id).Name,
+                    p => CooldownTable.For(p, this.Log)));
+            }
         }
 
-        if (ImGui.IsItemHovered())
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
-            ImGui.SetTooltip("Copy the whole duty as readable text, for a bug report.\nPlayer names are replaced by P1, P2 and so on.");
+            ImGui.SetTooltip("Copy the whole duty as readable text, for a bug report.\nPlayer names are replaced by P1, P2 and so on." + (this.Empty ? NothingYet : ""));
         }
     }
 
     private void DrawShareButtons()
     {
-        using (ImRaii.Disabled(this.linkTask != null))
+        var busy = this.linkTask != null;
+        var empty = this.Empty;
+
+        using (ImRaii.Disabled(busy || empty))
         {
             if (ImGuiComponents.IconButton("share", FontAwesomeIcon.ShareAlt))
             {
                 this.Share();
             }
+        }
 
-            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            {
-                ImGui.SetTooltip(
-                    "Copy a short link to this duty, to open in a browser or import in Mit Recap.\n" +
-                    "This uploads an encrypted copy that only people with the link can open. Links expire after 90 days.\n" +
-                    "If the upload fails, the full share code is copied instead.");
-            }
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+        {
+            ImGui.SetTooltip(
+                "Copy a short link to this duty, to open in a browser or import in Mit Recap.\n" +
+                "This uploads an encrypted copy that only people with the link can open. Links expire after 90 days.\n" +
+                "If the upload fails, the full share code is copied instead." + (empty ? NothingYet : ""));
+        }
 
-            ImGui.SameLine();
+        ImGui.SameLine();
+        using (ImRaii.Disabled(busy))
+        {
             if (ImGuiComponents.IconButton("import", FontAwesomeIcon.FileImport))
             {
                 this.ImportClipboard();
@@ -350,14 +410,17 @@ internal sealed class RecapWindow : Window
         }
 
         ImGui.SameLine();
-        if (ImGuiComponents.IconButton("browser", FontAwesomeIcon.ExternalLinkAlt))
+        using (ImRaii.Disabled(busy || empty))
         {
-            this.OpenInBrowser();
+            if (ImGuiComponents.IconButton("browser", FontAwesomeIcon.ExternalLinkAlt))
+            {
+                this.OpenInBrowser();
+            }
         }
 
-        if (ImGui.IsItemHovered())
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
-            ImGui.SetTooltip("Open this duty in your browser.");
+            ImGui.SetTooltip("Open this duty in your browser, with a short link you can share from the address bar.\nThis uploads an encrypted copy, like Share." + (empty ? NothingYet : ""));
         }
     }
 
@@ -381,29 +444,33 @@ internal sealed class RecapWindow : Window
     public void ImportClipboard()
     {
         var text = ImGui.GetClipboardText() ?? "";
-        if (ShareLink.KeyFrom(text) is not { } key)
-        {
-            this.Import(text);
-            return;
-        }
+        var key = ShareLink.KeyFrom(text);
 
-        this.StartLinkTask(() => ShareClient.Download(key), code =>
-        {
-            if (code != null)
+        this.StartLinkTask(
+            async () => key == null ? RecapShare.Decode(text) : await ShareClient.Download(key) is { } code ? RecapShare.Decode(code) : null,
+            log =>
             {
-                this.Import(code);
-            }
-            else
-            {
-                Notify("This link could not be opened. It may have expired, so ask for a new one.", NotificationType.Error);
-            }
-        });
+                if (log != null)
+                {
+                    this.ShowImported(log);
+                    return;
+                }
+
+                Diagnostics.Event($"import refused: {text.Length} chars on the clipboard, link {key != null}");
+                Notify(
+                    key != null
+                        ? "This link could not be opened. It may have expired, so ask for a new one."
+                        : "Your clipboard does not hold a share code this version of Mit Recap can read.",
+                    NotificationType.Error);
+            });
     }
 
-    private void StartLinkTask(Func<Task<string?>> work, Action<string?> done)
+    private void StartLinkTask<T>(Func<Task<T?>> work, Action<T?> done)
+        where T : class
     {
-        this.linkTask = Task.Run(work);
-        this.whenLinkDone = done;
+        var task = Task.Run(work);
+        this.linkTask = task;
+        this.whenLinkDone = () => done(task.IsCompletedSuccessfully ? task.Result : null);
     }
 
     private void FinishLinkTask()
@@ -420,16 +487,32 @@ internal sealed class RecapWindow : Window
 
         this.linkTask = null;
         this.whenLinkDone = null;
-        done(task.IsCompletedSuccessfully ? task.Result : null);
+        done();
     }
 
     private string ShareCode() => RecapShare.Encode(this.Log, ShareGame.Build(this.Log, this.actions));
 
     private void OpenInBrowser()
     {
+        var code = this.ShareCode();
+        this.StartLinkTask(() => ShareClient.Upload(code), link =>
+        {
+            if (link != null)
+            {
+                Dalamud.Utility.Util.OpenLink(link);
+            }
+            else
+            {
+                OpenFullCode(code);
+            }
+        });
+    }
+
+    private static void OpenFullCode(string code)
+    {
         try
         {
-            BrowserView.Open(this.ShareCode());
+            BrowserView.Open(code);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -438,20 +521,18 @@ internal sealed class RecapWindow : Window
         }
     }
 
-    private void Import(string code)
+    private void ShowImported(RecapLog log)
     {
-        if (RecapShare.Decode(code) is not { } log)
-        {
-            Diagnostics.Event($"import refused: {code.Length} chars on the clipboard");
-            Notify("Your clipboard does not hold a share code this version of Mit Recap can read.", NotificationType.Error);
-            return;
-        }
-
         this.history.Import(log);
         Diagnostics.Event($"imported {log.DutyName}: {log.Events.Count} events, {log.Players.Count} players");
+        this.View(log);
+        this.selectedPlayer = Everyone;
+    }
+
+    private void View(RecapLog? log)
+    {
         this.viewed = log;
         this.selectedPull = null;
-        this.SelectedPlayer = 0;
     }
 
     private void DrawHiddenActions()
@@ -502,22 +583,23 @@ internal sealed class RecapWindow : Window
     {
         ImGui.TextUnformatted("Pulls");
         ImGui.Spacing();
-        if (ImGui.BeginChild("pulls"))
+        using var list = ImRaii.Child("pulls", Vector2.Zero);
+        if (!list)
         {
-            if (ImGui.Selectable("Whole duty", this.selectedPull == null))
-            {
-                this.selectedPull = null;
-            }
-
-            foreach (var pull in this.Log.Pulls)
-            {
-                if (ImGui.Selectable($"Pull {pull.Number}  ({RecapText.Clock(pull.Start)})", this.selectedPull == pull.Number))
-                {
-                    this.selectedPull = pull.Number;
-                }
-            }
+            return;
         }
 
-        ImGui.EndChild();
+        if (ImGui.Selectable("Whole duty", this.selectedPull == null))
+        {
+            this.selectedPull = null;
+        }
+
+        foreach (var pull in this.Log.Pulls)
+        {
+            if (ImGui.Selectable($"Pull {pull.Number}  ({RecapText.Clock(pull.Start)})", this.selectedPull == pull.Number))
+            {
+                this.selectedPull = pull.Number;
+            }
+        }
     }
 }

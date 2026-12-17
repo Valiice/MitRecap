@@ -1,6 +1,7 @@
+using System.Globalization;
+
 namespace MitRecap.Core;
 
-// Wording the plugin window and the website share.
 public static class RecapText
 {
     public const string MitigatedHelp =
@@ -16,12 +17,14 @@ public static class RecapText
 
     public const string SurvivedLastHit = "The last hit left them alive. Damage over time, or something the plugin cannot see, probably finished it.";
 
-    // Job icons sit at this id plus the job's row id.
     private const uint JobIconBase = 62100;
 
     public static uint JobIcon(uint jobId) => JobIconBase + jobId;
 
     public static string Clock(TimeSpan t) => $"{(int)t.TotalMinutes}:{t.Seconds:00}";
+
+    internal static string ClockTenths(TimeSpan t) =>
+        string.Create(CultureInfo.InvariantCulture, $"{(int)t.TotalMinutes}:{t.Seconds:00}.{t.Milliseconds / 100}");
 
     public static string PullHeader(Pull pull) =>
         pull.End is { } end ? $"Pull {pull.Number}, lasted {Clock(end - pull.Start)}" : $"Pull {pull.Number}, in progress";
@@ -29,8 +32,7 @@ public static class RecapText
     public static string PullTime(RecapLog log, RecapEvent e)
     {
         var pullTime = log.PullTime(e);
-        var abs = pullTime.Duration();
-        var into = $"{(int)abs.TotalMinutes}:{abs.Seconds:00}.{abs.Milliseconds / 100}";
+        var into = ClockTenths(pullTime.Duration());
         return pullTime < TimeSpan.Zero
             ? $"{into} before pull {e.Pull} started"
             : $"{into} into pull {e.Pull}{(e.InCombat ? "" : ", out of combat")}";

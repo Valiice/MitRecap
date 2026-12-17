@@ -1,6 +1,7 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
+using Lumina.Excel;
 using MitRecap.Core;
 using LuminaStatus = Lumina.Excel.Sheets.Status;
 
@@ -13,9 +14,9 @@ internal sealed class RecapTable(Configuration config, ActionCache actions)
 
     private readonly RecapRows rows = new(CooldownTable.For);
     private readonly List<TargetHit> hpTargets = [];
+    private readonly ExcelSheet<LuminaStatus> statusSheet = Services.DataManager.GetExcelSheet<LuminaStatus>();
     private View view;
 
-    // With one player in the log the player column would say the same on every row.
     private bool Everyone => this.view.Player == 0 && this.view.Log.Players.Count > 1;
 
     private int AbilityColumn => this.Everyone ? PlayerColumn + 1 : PlayerColumn;
@@ -118,7 +119,7 @@ internal sealed class RecapTable(Configuration config, ActionCache actions)
 
     private bool DrawEventRow(RecapEvent e, bool everyone)
     {
-        ImGui.TableNextColumn(); // Time
+        ImGui.TableNextColumn();
         ImGui.AlignTextToFramePadding();
         ImGui.TextUnformatted(RecapText.Clock(e.Time));
         if (ImGui.IsItemHovered() && e.Pull > 0)
@@ -222,26 +223,38 @@ internal sealed class RecapTable(Configuration config, ActionCache actions)
         Ui.TextColored(Ui.RoleColor(p.Role), p.Name);
     }
 
+    // A death row shows the killing blow's damage under Healed and its source under Target.
     private void DrawDeathRow(RecapEvent e, bool everyone)
     {
         ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg0, Ui.ColorDeathRow);
         var killer = e.KillingBlow;
 
-        ImGui.TableNextColumn(); // Healed, used here for the damage of the killing blow
+        ImGui.TableNextColumn();
         if (killer is { } k)
         {
             ImGui.AlignTextToFramePadding();
             Ui.TextColored(Ui.ColorDeath, $"-{k.Amount:N0}");
         }
 
-        ImGui.TableNextColumn(); // Mitigated
-        if (everyone)
+        ImGui.TableNextColumn();
+        this.DrawPlayerCell(e, everyone);
+        this.DrawDeathCause(e, killer);
+        if (killer is not { } last)
         {
-            ImGui.TableNextColumn();
-            this.DrawPlayer(e.PlayerId);
+            return;
         }
 
-        ImGui.TableNextColumn(); // Ability
+        ImGui.TableNextColumn();
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextUnformatted(last.Source);
+
+        ImGui.TableNextColumn();
+        DrawHpBeforeDeath(last);
+    }
+
+    private void DrawDeathCause(RecapEvent e, DamageHit? killer)
+    {
+        ImGui.TableNextColumn();
         ImGui.BeginGroup();
         ImGui.AlignTextToFramePadding();
         Ui.TextColored(Ui.ColorDeath, RecapText.DeathVerb(e));
@@ -255,128 +268,155 @@ internal sealed class RecapTable(Configuration config, ActionCache actions)
         }
 
         ImGui.EndGroup();
-        if (ImGui.IsItemHovered())
-        {
-            ImGui.BeginTooltip();
-            if (e.LastHits.Count == 0)
-            {
-                ImGui.TextUnformatted(RecapText.NoDirectHit);
-            }
-            else
-            {
-                if (e.SurvivedLastHit)
-                {
-                    ImGui.TextUnformatted(RecapText.SurvivedLastHit);
-                }
-
-                ImGui.TextUnformatted("Last hits taken:");
-                foreach (var h in e.LastHits)
-                {
-                    ImGui.TextUnformatted(RecapText.LastHit(e, h, actions.Get(h.ActionId).Name));
-                }
-            }
-
-            ImGui.EndTooltip();
-        }
-
-        if (killer is not { } last)
+        if (!ImGui.IsItemHovered())
         {
             return;
         }
 
-        ImGui.TableNextColumn(); // Target, used here for who dealt the killing blow
-        ImGui.AlignTextToFramePadding();
-        ImGui.TextUnformatted(last.Source);
-
-        ImGui.TableNextColumn(); // HP Before
-        if (last.MaxHp > 0)
+        ImGui.BeginTooltip();
+        if (e.LastHits.Count == 0)
         {
-            ImGui.PushStyleColor(ImGuiCol.PlotHistogram, Ui.ColorHp);
-            ImGui.ProgressBar(Math.Min(1f, (float)last.HpBefore / last.MaxHp), new Vector2(-1, 0), $"{last.HpBefore:N0}");
-            ImGui.PopStyleColor();
-            if (ImGui.IsItemHovered())
+            ImGui.TextUnformatted(RecapText.NoDirectHit);
+        }
+        else
+        {
+            if (e.SurvivedLastHit)
             {
-                ImGui.SetTooltip($"{last.HpBefore:N0} / {last.MaxHp:N0} before the killing blow");
+                ImGui.TextUnformatted(RecapText.SurvivedLastHit);
             }
+
+            ImGui.TextUnformatted("Last hits taken:");
+            foreach (var h in e.LastHits)
+            {
+                ImGui.TextUnformatted(RecapText.LastHit(e, h, actions.Get(h.ActionId).Name));
+            }
+        }
+
+        ImGui.EndTooltip();
+    }
+
+    private static void DrawHpBeforeDeath(DamageHit last)
+    {
+        if (last.MaxHp == 0)
+        {
+            return;
+        }
+
+        ImGui.PushStyleColor(ImGuiCol.PlotHistogram, Ui.ColorHp);
+        ImGui.ProgressBar(Math.Min(1f, (float)last.HpBefore / last.MaxHp), new Vector2(-1, 0), $"{last.HpBefore:N0}");
+        ImGui.PopStyleColor();
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip($"{last.HpBefore:N0} / {last.MaxHp:N0} before the killing blow");
         }
     }
 
     private bool DrawActionRow(RecapEvent e, bool everyone)
     {
-        var hide = false;
+        DrawHealed(e);
+        DrawMitigated(e);
+        this.DrawPlayerCell(e, everyone);
+        var hide = this.DrawAbility(e.ActionId);
+        DrawTargets(e);
+        ImGui.TableNextColumn();
+        this.DrawHp(e);
+        this.DrawStatuses(e);
+        return hide;
+    }
 
-        ImGui.TableNextColumn(); // Healed
-        if (e.TotalHealed > 0)
+    private static void DrawHealed(RecapEvent e)
+    {
+        ImGui.TableNextColumn();
+        if (e.TotalHealed == 0)
         {
-            ImGui.AlignTextToFramePadding();
-            var over = e.Overheal;
-            Ui.TextColored(Ui.ColorHealingText, $"+{e.TotalHealed - over:N0}");
-            if (e.LifeSteal > 0 && ImGui.IsItemHovered())
-            {
-                ImGui.SetTooltip(RecapText.LifeSteal(e));
-            }
-
-            if (over > 0)
-            {
-                ImGui.SameLine(0, 4);
-                Ui.TextColored(Ui.ColorGrey, $"({over:N0} over)");
-                if (ImGui.IsItemHovered())
-                {
-                    ImGui.SetTooltip(RecapText.Overheal(e));
-                }
-            }
+            return;
         }
 
-        ImGui.TableNextColumn(); // Mitigated
-        if (MitTable.Tracks(e))
+        ImGui.AlignTextToFramePadding();
+        var over = e.Overheal;
+        Ui.TextColored(Ui.ColorHealingText, $"+{e.TotalHealed - over:N0}");
+        if (e.LifeSteal > 0 && ImGui.IsItemHovered())
         {
-            ImGui.AlignTextToFramePadding();
-            Ui.TextColored(e.Mitigated >= 0.5 ? Ui.ColorMitigated : Ui.ColorGrey, $"~{e.Mitigated:N0}");
+            ImGui.SetTooltip(RecapText.LifeSteal(e));
+        }
+
+        if (over > 0)
+        {
+            ImGui.SameLine(0, 4);
+            Ui.TextColored(Ui.ColorGrey, $"({over:N0} over)");
             if (ImGui.IsItemHovered())
             {
-                ImGui.SetTooltip(RecapText.MitigatedHelp);
+                ImGui.SetTooltip(RecapText.Overheal(e));
             }
         }
+    }
 
+    private static void DrawMitigated(RecapEvent e)
+    {
+        ImGui.TableNextColumn();
+        if (!MitTable.Tracks(e))
+        {
+            return;
+        }
+
+        ImGui.AlignTextToFramePadding();
+        Ui.TextColored(e.Mitigated >= 0.5 ? Ui.ColorMitigated : Ui.ColorGrey, $"~{e.Mitigated:N0}");
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip(RecapText.MitigatedHelp);
+        }
+    }
+
+    private void DrawPlayerCell(RecapEvent e, bool everyone)
+    {
         if (everyone)
         {
             ImGui.TableNextColumn();
             this.DrawPlayer(e.PlayerId);
         }
+    }
 
-        ImGui.TableNextColumn(); // Ability
-        var (name, icon) = actions.Get(e.ActionId);
+    private bool DrawAbility(uint actionId)
+    {
+        ImGui.TableNextColumn();
+        var (name, icon) = actions.Get(actionId);
         Ui.InlineIcon(icon);
         ImGui.AlignTextToFramePadding();
         Ui.TextColored(Ui.ColorAction, name);
-        if (ImGui.IsItemHovered())
+        if (!ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip("Right-click to hide this action");
-            hide = ImGui.IsMouseClicked(ImGuiMouseButton.Right);
+            return false;
         }
 
-        ImGui.TableNextColumn(); // Target
+        ImGui.SetTooltip("Right-click to hide this action");
+        return ImGui.IsMouseClicked(ImGuiMouseButton.Right);
+    }
+
+    private static void DrawTargets(RecapEvent e)
+    {
+        ImGui.TableNextColumn();
         ImGui.AlignTextToFramePadding();
         ImGui.TextUnformatted(RecapText.Target(e));
-        if (e.Targets.Count > 1 && ImGui.IsItemHovered())
+        if (e.Targets.Count <= 1 || !ImGui.IsItemHovered())
         {
-            ImGui.BeginTooltip();
-            foreach (var t in e.Targets)
-            {
-                ImGui.TextUnformatted(t.Healed > 0 ? $"{t.Name}  +{t.Healed:N0}" : t.Name);
-            }
-
-            ImGui.EndTooltip();
+            return;
         }
 
-        ImGui.TableNextColumn(); // HP Before
-        this.DrawHp(e);
+        ImGui.BeginTooltip();
+        foreach (var t in e.Targets)
+        {
+            ImGui.TextUnformatted(t.Healed > 0 ? $"{t.Name}  +{t.Healed:N0}" : t.Name);
+        }
 
-        ImGui.TableNextColumn(); // Status Effects
-        var statusSheet = Services.DataManager.GetExcelSheet<LuminaStatus>();
+        ImGui.EndTooltip();
+    }
+
+    private void DrawStatuses(RecapEvent e)
+    {
+        ImGui.TableNextColumn();
         foreach (var id in e.StatusIds)
         {
-            if (statusSheet.GetRowOrDefault(id) is not { } status || status.Icon == 0)
+            if (this.statusSheet.GetRowOrDefault(id) is not { } status || status.Icon == 0)
             {
                 continue;
             }
@@ -392,8 +432,6 @@ internal sealed class RecapTable(Configuration config, ActionCache actions)
                 ImGui.EndTooltip();
             }
         }
-
-        return hide;
     }
 
     internal readonly record struct View(RecapLog Log, uint Player, int? Pull);

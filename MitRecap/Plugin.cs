@@ -13,6 +13,7 @@ public sealed class Plugin : IDalamudPlugin
 
     private readonly WindowSystem windowSystem = new("MitRecap");
     private readonly History history = new();
+    private readonly SavedDuties saved;
     private readonly RecapWindow window;
     private readonly ChangelogWindow changelogWindow;
     private DutyTracker? duty;
@@ -31,7 +32,12 @@ public sealed class Plugin : IDalamudPlugin
                 config.HiddenActions.ExceptWith(Actions.Resolve(Actions.TankStances));
             }
 
-            config.HiddenActions.UnionWith(Configuration.DefaultHidden);
+            // Only a fresh config takes every default, so an update never hides again what the player chose to show.
+            if (config.Version == 0)
+            {
+                config.HiddenActions.UnionWith(Configuration.DefaultHidden);
+            }
+
             config.Version = Configuration.CurrentVersion;
             config.Save();
         }
@@ -42,7 +48,9 @@ public sealed class Plugin : IDalamudPlugin
         var releases = pluginInterface.IsDev ? all : Changelog.Shipped(all, current);
         var seenUpTo = releases.Select(r => r.Version).Append(current).Max()!;
         this.changelogWindow = new ChangelogWindow(releases, config, () => MarkSeen(config, seenUpTo));
-        this.window = new RecapWindow(this.history, config);
+        var actions = new ActionCache();
+        this.saved = new SavedDuties(new DutyStore(Path.Combine(pluginInterface.ConfigDirectory.FullName, "duties")), this.history, actions);
+        this.window = new RecapWindow(this.history, config, this.saved, actions);
         this.windowSystem.AddWindow(this.window);
         this.windowSystem.AddWindow(this.changelogWindow);
 
@@ -58,6 +66,8 @@ public sealed class Plugin : IDalamudPlugin
         {
             this.duty = new DutyTracker(this.history);
             this.capture = new Capture(this.history, this.duty);
+            this.duty.SessionEnded += this.saved.Save;
+            this.saved.Load();
             pluginInterface.UiBuilder.Draw += this.windowSystem.Draw;
             pluginInterface.UiBuilder.OpenMainUi += this.OpenWindow;
             pluginInterface.UiBuilder.OpenConfigUi += this.OpenWindow;
@@ -93,6 +103,11 @@ public sealed class Plugin : IDalamudPlugin
 
     public void Dispose()
     {
+        if (this.duty != null)
+        {
+            this.duty.SessionEnded -= this.saved.Save;
+        }
+
         this.devBridge?.Dispose();
         this.devBridge = null;
         Services.CommandManager.RemoveHandler(CommandName);
@@ -105,6 +120,14 @@ public sealed class Plugin : IDalamudPlugin
         this.capture = null;
         this.duty?.Dispose();
         this.duty = null;
+
+        // The game closing or the plugin reloading mid duty never raises the duty end.
+        if (this.history.Current.Recording)
+        {
+            this.saved.Save(this.history.Current);
+        }
+
+        this.saved.Flush();
         Windows.BrowserView.Cleanup();
     }
 
