@@ -59,7 +59,7 @@ Mit Recap shows what happened. Whether a press was needed is for you to decide. 
 ## Sharing
 
 - **Copy** puts the whole duty on your clipboard as text, with player names replaced by P1, P2 and so on. Use this for bug reports.
-- **Share** copies a code with the whole duty, character names included. Someone else can **Import** it in Mit Recap, or paste it at [valiice.github.io/MitRecap](https://valiice.github.io/MitRecap/) to view it in a browser without the game. The site reads the code in the browser and uploads nothing.
+- **Share** copies a short link to the duty, character names included. Someone else can **Import** it in Mit Recap, or open it at [mitrecap.valiice.workers.dev](https://mitrecap.valiice.workers.dev/) to view it in a browser without the game. The duty is encrypted in the game before upload and the key is only in the link, so the server cannot read it. Links expire after 90 days. If the upload fails, Share copies the long code instead.
 - **Open in browser** shows the duty on that site in one click.
 
 The box at the top lists the duties you did since starting the game. Nothing is saved to disk, so the list is empty again after a restart.

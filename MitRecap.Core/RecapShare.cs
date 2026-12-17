@@ -23,7 +23,27 @@ public static class RecapShare
             JsonSerializer.Serialize(gzip, log.ToData(game));
         }
 
-        return Prefix + Convert.ToBase64String(packed.ToArray());
+        return Pack(packed.ToArray());
+    }
+
+    public static string Pack(byte[] packed) => Prefix + Convert.ToBase64String(packed);
+
+    public static byte[]? Unpack(string code)
+    {
+        code = code.Trim();
+        if (!code.StartsWith(Prefix, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        try
+        {
+            return Convert.FromBase64String(code[Prefix.Length..]);
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
     }
 
     public static RecapLog? Decode(string code)

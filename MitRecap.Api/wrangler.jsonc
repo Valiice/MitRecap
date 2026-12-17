@@ -1,0 +1,17 @@
+{
+  "name": "mitrecap-api",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "observability": { "enabled": false },
+  "vars": {
+    "VIEWER_ORIGIN": "https://mitrecap.valiice.workers.dev"
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "mitrecap-shares", "database_id": "0d1627b4-004d-46e6-81e2-5bd577cd1482" }
+  ],
+  "ratelimits": [
+    { "name": "UPLOADS", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } },
+    { "name": "READS", "namespace_id": "1002", "simple": { "limit": 120, "period": 60 } }
+  ]
+}

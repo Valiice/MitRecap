@@ -74,6 +74,8 @@ public sealed class Plugin : IDalamudPlugin
                     ["open"] = this.OpenWindow,
                     ["close"] = () => this.window.IsOpen = false,
                     ["settings"] = this.window.ToggleSettings,
+                    ["share"] = this.window.Share,
+                    ["import"] = this.window.ImportClipboard,
                     ["changelog"] = () => this.changelogWindow.Show(releases),
                     ["close-changelog"] = () => this.changelogWindow.IsOpen = false,
                     ["discord-reset"] = () => config.DiscordNoticeDismissed = false,

@@ -1,11 +1,18 @@
-/* Colours follow the plugin window, which adapts them from Death Recap by Kouzukii (MIT). */
+/* The card look and palette follow the plugin window (Theme.cs). Table colours follow Death Recap by Kouzukii (MIT), as in the plugin. */
 :root {
     color-scheme: dark;
-    --bg: #17181c;
-    --panel: #212329;
-    --line: #34363d;
-    --text: #e6e6e6;
-    --grey: #808080;
+    --page: #0a0b0f;
+    --card: #141720;
+    --track: #ffffff14;
+    --hover: #ffffff29;
+    --pressed: #ffffff3d;
+    --bright: #edeff7;
+    --muted: #8f97a8;
+    --amber: #fab047;
+    --red: #f56363;
+    --blue: #7aadfa;
+    --green: #6bd48f;
+    --discord: #5865f2;
     --action: #b8a8f0;
     --healed: #d1fa99;
     --mitigated: #80c0f0;
@@ -19,14 +26,20 @@
 
 body {
     margin: 0;
-    background: var(--bg);
-    color: var(--text);
+    background: var(--page);
+    color: var(--bright);
     font: 15px/1.4 system-ui, sans-serif;
 }
 
-#app { max-width: 1320px; margin: 0 auto; }
+#app {
+    max-width: 1320px;
+    margin: 24px auto;
+    background: var(--card);
+    border-radius: 10px;
+    padding: 6px 0;
+}
 
-a { color: var(--mitigated); }
+a { color: var(--blue); }
 
 header, .players, footer {
     display: flex;
@@ -36,31 +49,50 @@ header, .players, footer {
     padding: 8px 16px;
 }
 
-header { border-bottom: 1px solid var(--line); }
-h1 { margin: 0; font-size: 18px; }
+h1 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.08em; color: var(--muted); }
 h2 { margin: 0 0 6px; font-size: 15px; }
-.duty { color: var(--grey); flex: 1; }
-footer { color: var(--grey); font-size: 12px; justify-content: space-between; }
+.duty { color: var(--muted); flex: 1; }
+footer { color: var(--muted); font-size: 12px; justify-content: space-between; }
 
-button {
-    background: var(--panel);
-    color: inherit;
-    border: 1px solid var(--line);
-    border-radius: 4px;
-    padding: 4px 10px;
+button, .button {
+    background: var(--track);
+    color: var(--bright);
+    border: 0;
+    border-radius: 5px;
+    padding: 5px 11px;
     font: inherit;
+    text-decoration: none;
     cursor: pointer;
 }
 
-button:hover, button.on { border-color: var(--mitigated); }
-button.on { background: #2c3340; }
-button.primary { padding: 8px 20px; }
+button:hover, .button:hover { background: var(--hover); }
+button:active, .button:active { background: var(--pressed); }
+button.on { background: var(--hover); box-shadow: inset 3px 0 var(--amber); }
+button.primary { padding: 8px 20px; background: var(--amber); color: #1b1404; font-weight: 600; }
+button.primary:hover { filter: brightness(1.08); }
 
-.open { max-width: 720px; margin: 40px auto; padding: 0 16px; }
-.open textarea { width: 100%; height: 160px; box-sizing: border-box; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 8px; font: 12px monospace; margin-bottom: 8px; }
-.error { color: var(--death); }
-.note, .grey { color: var(--grey); }
-.loading { padding: 40px; text-align: center; color: var(--grey); }
+.support { background: #ff5959e6; }
+.support:hover { background: #ff5959bf; }
+.discord { background: var(--discord); }
+.discord:hover { background: #5865f2cc; }
+
+.open { max-width: 720px; margin: 32px auto; padding: 0 16px; }
+.open textarea {
+    width: 100%;
+    height: 160px;
+    box-sizing: border-box;
+    background: var(--track);
+    color: var(--bright);
+    border: 0;
+    border-radius: 5px;
+    padding: 8px;
+    font: 12px monospace;
+    margin-bottom: 8px;
+}
+.open textarea:focus { outline: 1px solid var(--amber); }
+.error { color: var(--red); }
+.note, .grey { color: var(--muted); }
+.loading { padding: 40px; text-align: center; color: var(--muted); }
 
 .recap { display: flex; align-items: flex-start; gap: 16px; padding: 0 16px 16px; }
 .pulls { display: flex; flex-direction: column; gap: 4px; flex: 0 0 160px; position: sticky; top: 8px; max-height: calc(100vh - 16px); overflow-y: auto; }
@@ -69,10 +101,10 @@ button.primary { padding: 8px 20px; }
 table { border-collapse: collapse; flex: 1; min-width: 0; }
 th, td { padding: 3px 8px; text-align: left; vertical-align: middle; white-space: nowrap; }
 td[colspan] { white-space: normal; }
-thead th { position: sticky; top: 0; background: var(--panel); border-bottom: 1px solid var(--line); font-weight: 600; }
-tbody tr:hover { background: #ffffff0a; }
-tr.pull { background: #80808040; }
-tr.death { background: #c0202030; }
+thead th { position: sticky; top: 0; background: var(--card); border-bottom: 1px solid var(--track); color: var(--muted); font-weight: 600; }
+tbody tr:hover { background: var(--track); }
+tr.pull { background: var(--track); }
+tr.death { background: #f5636324; }
 .hpcol { min-width: 220px; }
 th:last-child { width: 99%; }
 
@@ -89,7 +121,7 @@ th:last-child { width: 99%; }
 .unpressed img + .grey { margin-right: 8px; }
 
 .bars { display: flex; gap: 2px; width: 220px; }
-.hp { position: relative; flex: 1; height: 18px; background: #2a2c33; overflow: hidden; }
+.hp { position: relative; flex: 1; height: 18px; background: var(--track); border-radius: 3px; overflow: hidden; }
 .hp > div { position: absolute; top: 0; bottom: 0; left: 0; }
 .hp .fill { background: var(--hp); }
 .hp .heal { background: #ffffff50; }

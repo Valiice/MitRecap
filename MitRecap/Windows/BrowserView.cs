@@ -2,7 +2,7 @@ namespace MitRecap.Windows;
 
 internal static class BrowserView
 {
-    public const string Site = "https://valiice.github.io/MitRecap/";
+    public const string Site = "https://mitrecap.valiice.workers.dev/";
 
     private static readonly string Page = Path.Combine(Path.GetTempPath(), "MitRecap.html");
 
